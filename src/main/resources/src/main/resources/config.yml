@@ -1,0 +1,31 @@
+apply-chance:
+  enabled: true
+  success: 50.0
+  fail-keep-item: 30.0
+  fail-destroy-item: 20.0
+
+disenchant:
+  xp-cost-per-level: 15
+  return-as-book: true
+
+salvage:
+  cleanse-xp-per-enchant: 120
+  destroy-xp-per-enchant: 250
+
+forbidden:
+  vu_dieu_nguyen_tu:
+    claimed: false
+    owner-uuid: ""
+    title: "&4&l[Hủy Diệt Nguyên Tử]"
+  van_kiem_trieu_lai:
+    claimed: false
+    owner-uuid: ""
+    title: "&6&l[Kiếm Thánh Vô Song]"
+  thich_nghi:
+    claimed: false
+    owner-uuid: ""
+    title: "&e&l[Ma Thần Thích Nghi]"
+  mat_kiem_soat:
+    claimed: false
+    owner-uuid: ""
+    title: "&5&l[Kẻ Mất Kiểm Soát]"
