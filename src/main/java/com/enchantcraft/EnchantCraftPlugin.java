@@ -9,58 +9,49 @@ public class EnchantCraftPlugin extends JavaPlugin {
 
     private EnchantManager enchantManager;
     private ForbiddenManager forbiddenManager;
-    private GearMechanicListener gearMechanicListener;
     private CentralGuiManager centralGuiManager;
 
     @Override
     public void onEnable() {
-        // 1. Nạp file cấu hình mặc định config.yml & enchants.yml
         saveDefaultConfig();
         saveResource("enchants.yml", false);
 
-        // 2. Khởi tạo các bộ quản lý lõi
         this.enchantManager = new EnchantManager(this);
+        this.enchantManager.loadEnchants();
+
         this.forbiddenManager = new ForbiddenManager(this);
-        this.gearMechanicListener = new GearMechanicListener(this);
         this.centralGuiManager = new CentralGuiManager(this);
 
-        // 3. Đăng ký lệnh trung tâm duy nhất /ce (và /enchantcraft)
         if (getCommand("enchantcraft") != null) {
             getCommand("enchantcraft").setExecutor(centralGuiManager);
         }
 
-        // 4. Đăng ký toàn bộ sự kiện (Listener)
         getServer().getPluginManager().registerEvents(enchantManager, this);
         getServer().getPluginManager().registerEvents(forbiddenManager, this);
-        getServer().getPluginManager().registerEvents(gearMechanicListener, this);
         getServer().getPluginManager().registerEvents(centralGuiManager, this);
 
-        // Cập nhật danh hiệu Cấm Kỵ cho người chơi đang online nếu reload plugin
+        // Chạy vòng lặp bị động mỗi 2 giây (40 ticks) giống bản 1.0.0
+        Bukkit.getScheduler().runTaskTimer(this, () -> enchantManager.tickPassives(), 40L, 40L);
+
         for (Player online : Bukkit.getOnlinePlayers()) {
             forbiddenManager.updateTabTitle(online);
         }
 
-        getLogger().info("========================================");
-        getLogger().info(" EnchantCraft v1.2.0 da kich hoat thanh cong!");
-        getLogger().info(" Tong so phu phep: 91 (Bao gom 4 tuyet hoc Cam Ky)");
-        getLogger().info(" Lenh trung tam duy nhat: /ce");
-        getLogger().info("========================================");
+        getLogger().info("EnchantCraft v1.2.0 da kich hoat thanh cong (91 phu phep + 4 Cam Ky, lenh /ce)!");
     }
 
     @Override
     public void onDisable() {
         saveConfig();
-        getLogger().info("EnchantCraft v1.2.0 da tat an toan.");
     }
 
-    // Xử lý nhanh các lệnh quản trị dành cho OP khi gõ /ce <tham_số>
     public boolean handleAdminCommand(Player player, String[] args) {
         String sub = args[0].toLowerCase();
 
         switch (sub) {
             case "reload" -> {
                 reloadConfig();
-                enchantManager.reloadEnchants();
+                enchantManager.loadEnchants();
                 player.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml (91 phù phép)!");
                 return true;
             }
@@ -77,7 +68,7 @@ public class EnchantCraftPlugin extends JavaPlugin {
                     player.sendMessage("§cKhông tìm thấy người chơi trực tuyến!");
                     return true;
                 }
-                ItemStack book = enchantManager.createBook(key, level);
+                ItemStack book = enchantManager.createEnchantBook(key, level);
                 if (book == null) {
                     player.sendMessage("§cMã sách không tồn tại trong enchants.yml!");
                     return true;
@@ -116,10 +107,6 @@ public class EnchantCraftPlugin extends JavaPlugin {
 
     public ForbiddenManager getForbiddenManager() {
         return forbiddenManager;
-    }
-
-    public GearMechanicListener getGearMechanicListener() {
-        return gearMechanicListener;
     }
 
     public CentralGuiManager getCentralGuiManager() {
