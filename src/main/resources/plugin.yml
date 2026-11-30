@@ -1,17 +1,9 @@
 name: EnchantCraft
-version: 1.0.0
+version: 1.2.0
 main: com.enchantcraft.EnchantCraftPlugin
 api-version: '1.21'
+description: Hệ thống 91 Phù Phép & Tuyệt Học Cấm Kỵ cho Paper 1.21.11
 commands:
   enchantcraft:
-    description: Lenh quan ly cua plugin EnchantCraft
-    aliases: [ec]
-    permission: enchantcraft.admin
-    usage: /ec <ten_phu_phep|reload>
-  random:
-    description: Mo giao dien quay sach phu phep bang cap XP
-    usage: /random ce
-  phanra:
-    description: Phan ra sach phu phep dang cam tren tay thanh XP va vat pham
-    aliases: [disenchant, pr]
-    usage: /phanra
+    description: Mở Menu Trung Tâm Phù Phép EnchantCraft
+    aliases: [ce]
