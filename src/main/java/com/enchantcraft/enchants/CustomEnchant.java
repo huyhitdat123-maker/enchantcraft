@@ -1,30 +1,29 @@
 package com.enchantcraft.enchants;
 
 import org.bukkit.Material;
+
 import java.util.List;
 
 public class CustomEnchant {
 
     public enum TargetType {
-        ALL("Mọi trang bị & công cụ"),
-        WEAPON("Kiếm & Rìu"),
+        ALL("Tất cả trang bị"),
+        WEAPON("Vũ khí (Kiếm / Rìu / Cung / Nỏ / Đinh ba)"),
         SWORD("Kiếm"),
-        AXE_MACE("Rìu & Chùy"),
-        BOW("Cung"),
-        WEAPON_BOW("Vũ khí & Cung"),
-        TRIDENT("Đinh Ba"),
-        TOOL("Công cụ (Cuốc, Rìu, Xẻng, Cúp)"),
+        AXE("Rìu"),
+        SWORD_AXE("Kiếm & Rìu"),
+        BOW("Cung & Nỏ"),
+        TRIDENT("Đinh ba"),
+        TOOL("Công cụ đào (Cúp / Rìu / Xẻng / Cuốc)"),
         PICKAXE("Cúp"),
-        PICKAXE_SHOVEL("Cúp & Xẻng"),
-        SWORD_PICKAXE("Kiếm & Cúp"),
-        WEAPON_TOOL("Vũ khí & Công cụ"),
         HOE("Cuốc"),
-        ARMOR("Giáp (Mũ, Áo, Quần, Giày)"),
-        HELMET("Mũ"),
-        CHESTPLATE("Áo Giáp"),
-        LEGGINGS("Quần"),
-        BOOTS("Giày"),
-        LEGGINGS_BOOTS("Quần & Giày");
+        FISHING_ROD("Cần câu"),
+        ARMOR("Tất cả Giáp"),
+        HELMET("Mũ giáp"),
+        CHESTPLATE("Áo giáp"),
+        HELMET_CHESTPLATE("Mũ & Áo giáp"),
+        LEGGINGS("Quần giáp"),
+        BOOTS("Giày");
 
         private final String label;
 
@@ -39,52 +38,44 @@ public class CustomEnchant {
         public boolean matches(Material mat) {
             String name = mat.name();
             return switch (this) {
-                case ALL -> isWeapon(name) || isTool(name) || isArmor(name) || mat == Material.BOW || mat == Material.CROSSBOW || mat == Material.TRIDENT || mat == Material.SHIELD || mat == Material.MACE;
-                case WEAPON -> isWeapon(name) || mat == Material.MACE;
+                case ALL -> name.endsWith("_SWORD") || name.endsWith("_AXE") || name.endsWith("_PICKAXE")
+                        || name.endsWith("_SHOVEL") || name.endsWith("_HOE") || name.endsWith("_HELMET")
+                        || name.endsWith("_CHESTPLATE") || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS")
+                        || mat == Material.BOW || mat == Material.CROSSBOW || mat == Material.TRIDENT
+                        || mat == Material.FISHING_ROD || mat == Material.SHIELD || mat == Material.MACE;
+                case WEAPON -> name.endsWith("_SWORD") || name.endsWith("_AXE") || mat == Material.BOW
+                        || mat == Material.CROSSBOW || mat == Material.TRIDENT || mat == Material.MACE;
                 case SWORD -> name.endsWith("_SWORD");
-                case AXE_MACE -> name.endsWith("_AXE") || mat == Material.MACE;
+                case AXE -> name.endsWith("_AXE");
+                case SWORD_AXE -> name.endsWith("_SWORD") || name.endsWith("_AXE");
                 case BOW -> mat == Material.BOW || mat == Material.CROSSBOW;
-                case WEAPON_BOW -> isWeapon(name) || mat == Material.BOW || mat == Material.CROSSBOW || mat == Material.MACE;
                 case TRIDENT -> mat == Material.TRIDENT;
-                case TOOL -> isTool(name);
+                case TOOL -> name.endsWith("_PICKAXE") || name.endsWith("_AXE") || name.endsWith("_SHOVEL") || name.endsWith("_HOE");
                 case PICKAXE -> name.endsWith("_PICKAXE");
-                case PICKAXE_SHOVEL -> name.endsWith("_PICKAXE") || name.endsWith("_SHOVEL");
-                case SWORD_PICKAXE -> name.endsWith("_SWORD") || name.endsWith("_PICKAXE");
-                case WEAPON_TOOL -> isWeapon(name) || isTool(name) || mat == Material.MACE;
                 case HOE -> name.endsWith("_HOE");
-                case ARMOR -> isArmor(name);
-                case HELMET -> name.endsWith("_HELMET") || mat == Material.TURTLE_HELMET;
+                case FISHING_ROD -> mat == Material.FISHING_ROD;
+                case ARMOR -> name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE") || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
+                case HELMET -> name.endsWith("_HELMET");
                 case CHESTPLATE -> name.endsWith("_CHESTPLATE");
+                case HELMET_CHESTPLATE -> name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE");
                 case LEGGINGS -> name.endsWith("_LEGGINGS");
                 case BOOTS -> name.endsWith("_BOOTS");
-                case LEGGINGS_BOOTS -> name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
             };
-        }
-
-        private boolean isWeapon(String name) {
-            return name.endsWith("_SWORD") || name.endsWith("_AXE");
-        }
-
-        private boolean isTool(String name) {
-            return name.endsWith("_PICKAXE") || name.endsWith("_AXE") || name.endsWith("_SHOVEL") || name.endsWith("_HOE");
-        }
-
-        private boolean isArmor(String name) {
-            return name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE") || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
         }
     }
 
     public enum TriggerType {
         ATTACK,
         DEFEND,
-        MINE,
-        INTERACT,
-        SNEAK_INTERACT,
-        SNEAK,
-        SHOOT,
         KILL,
+        MINE,
+        SHOOT,
+        INTERACT,
+        SNEAK,
+        SNEAK_INTERACT,
+        PASSIVE,
         FATAL_DAMAGE,
-        PASSIVE
+        FISH_REEL
     }
 
     private final String id;
@@ -113,43 +104,14 @@ public class CustomEnchant {
         this.actions = actions;
     }
 
-    public String getId() {
-        return id;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    public TargetType getTargetType() {
-        return targetType;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public TriggerType getTriggerType() {
-        return triggerType;
-    }
-
-    public double getChance() {
-        return chance;
-    }
-
-    public int getCooldownSeconds() {
-        return cooldownSeconds;
-    }
-
-    public int getMaxLevel() {
-        return maxLevel;
-    }
-
-    public boolean isActiveSkill() {
-        return activeSkill;
-    }
-
-    public List<String> getActions() {
-        return actions;
-    }
+    public String getId() { return id; }
+    public String getDisplayName() { return displayName; }
+    public TargetType getTargetType() { return targetType; }
+    public String getDescription() { return description; }
+    public TriggerType getTriggerType() { return triggerType; }
+    public double getChance() { return chance; }
+    public int getCooldownSeconds() { return cooldownSeconds; }
+    public int getMaxLevel() { return maxLevel; }
+    public boolean isActiveSkill() { return activeSkill; }
+    public List<String> getActions() { return actions; }
 }
