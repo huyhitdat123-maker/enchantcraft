@@ -97,7 +97,9 @@ public class EnchantManager implements Listener {
     private final NamespacedKey villagerDoubledKey;
     private final NamespacedKey unreflectableFireballKey;
 
+    private YamlConfiguration loadedEnchantsConfig;
     private final Map<String, CustomEnchant> enchants = new LinkedHashMap<>();
+    private final Set<String> forbiddenIds = new HashSet<>();
     private final Map<String, RandomTier> randomTiers = new LinkedHashMap<>();
     private final Map<String, String> enchantToTierId = new HashMap<>();
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
@@ -121,6 +123,7 @@ public class EnchantManager implements Listener {
 
     public void loadEnchants() {
         enchants.clear();
+        forbiddenIds.clear();
         randomTiers.clear();
         enchantToTierId.clear();
 
@@ -130,6 +133,7 @@ public class EnchantManager implements Listener {
         }
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
+        this.loadedEnchantsConfig = config;
 
         ConfigurationSection section = config.getConfigurationSection("enchants");
         if (section != null) {
@@ -146,12 +150,16 @@ public class EnchantManager implements Listener {
                     int cooldown = sec.getInt("cooldown", 0);
                     int maxLevel = sec.getInt("max_level", 1);
                     boolean activeSkill = sec.getBoolean("active_skill", false);
+                    boolean isForbidden = sec.getBoolean("forbidden", false);
                     List<String> actions = sec.getStringList("actions");
 
                     CustomEnchant enchant = new CustomEnchant(
                             id, displayName, target, description, trigger, chance, cooldown, maxLevel, activeSkill, actions
                     );
                     enchants.put(enchant.getId(), enchant);
+                    if (isForbidden) {
+                        forbiddenIds.add(enchant.getId().toLowerCase());
+                    }
                 } catch (Exception e) {
                     plugin.getLogger().warning("Loi khi doc phu phep '" + id + "' trong enchants.yml: " + e.getMessage());
                 }
@@ -190,12 +198,20 @@ public class EnchantManager implements Listener {
         }
     }
 
+    public YamlConfiguration getEnchantsConfig() {
+        return loadedEnchantsConfig;
+    }
+
     public CustomEnchant getEnchant(String id) {
         return enchants.get(id.toLowerCase());
     }
 
     public Collection<CustomEnchant> getAllEnchants() {
         return enchants.values();
+    }
+
+    public boolean isForbiddenEnchant(String id) {
+        return forbiddenIds.contains(id.toLowerCase());
     }
 
     private NamespacedKey getAppliedKey(String enchantId) {
@@ -212,6 +228,94 @@ public class EnchantManager implements Listener {
             return 1;
         }
         return 0;
+    }
+
+    // =========================================================================
+    // CÁC HÀM HỖ TRỢ CHO CENTRAL GUI (/CE) VÀ FORBIDDEN MANAGER
+    // =========================================================================
+
+    public Map<String, Integer> getItemEnchants(ItemStack item) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return map;
+        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+        for (CustomEnchant enchant : enchants.values()) {
+            int lvl = getAppliedLevel(pdc, enchant.getId());
+            if (lvl > 0) {
+                map.put(enchant.getId(), lvl);
+            }
+        }
+        return map;
+    }
+
+    public int countCustomEnchants(ItemStack item) {
+        return getItemEnchants(item).size();
+    }
+
+    public int getEnchantLevel(ItemStack item, String enchantId) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return 0;
+        return getAppliedLevel(item.getItemMeta().getPersistentDataContainer(), enchantId);
+    }
+
+    public boolean hasEnchant(ItemStack item, String enchantId) {
+        return getEnchantLevel(item, enchantId) > 0;
+    }
+
+    public boolean hasArmorEnchant(Player player, String enchantId) {
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            if (hasEnchant(armor, enchantId)) return true;
+        }
+        return false;
+    }
+
+    public String getForbiddenKeyOnItem(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return null;
+        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+        if (item.getType() == Material.ENCHANTED_BOOK) {
+            String bookId = pdc.get(bookEnchantKey, PersistentDataType.STRING);
+            if (bookId != null && isForbiddenEnchant(bookId)) return bookId.toLowerCase();
+        }
+        for (String fId : forbiddenIds) {
+            if (getAppliedLevel(pdc, fId) > 0) return fId;
+        }
+        return null;
+    }
+
+    public void removeEnchant(ItemStack item, String enchantId) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return;
+        CustomEnchant enchant = getEnchant(enchantId);
+        if (enchant == null) return;
+
+        ItemMeta meta = item.getItemMeta();
+        meta.getPersistentDataContainer().remove(getAppliedKey(enchant.getId()));
+
+        if (meta.hasLore() && meta.lore() != null) {
+            List<Component> lore = new ArrayList<>(meta.lore());
+            lore.removeIf(line -> PlainTextComponentSerializer.plainText().serialize(line).startsWith(enchant.getDisplayName()));
+            meta.lore(lore);
+        }
+        item.setItemMeta(meta);
+    }
+
+    public void clearAllCustomEnchants(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return;
+        for (String key : new ArrayList<>(getItemEnchants(item).keySet())) {
+            removeEnchant(item, key);
+        }
+    }
+
+    public void forceTriggerAllActiveSkills(Player caster, LivingEntity target) {
+        for (ItemStack item : getActiveEquipment(caster)) {
+            if (!item.hasItemMeta()) continue;
+            PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+            for (CustomEnchant enchant : enchants.values()) {
+                if (!enchant.isActiveSkill()) continue;
+                if (enchant.getId().equalsIgnoreCase("mat_kiem_soat")) continue;
+                int lvl = getAppliedLevel(pdc, enchant.getId());
+                if (lvl > 0) {
+                    executeActions(enchant.getActions(), caster, target, target.getLocation(), 5.0, item, null, lvl);
+                }
+            }
+        }
     }
 
     private String formatEnchantTitle(CustomEnchant enchant, int level) {
@@ -238,22 +342,27 @@ public class EnchantManager implements Listener {
 
     public ItemStack createEnchantBook(String enchantId, int level) {
         CustomEnchant enchant = getEnchant(enchantId);
-        ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
-        if (enchant == null) return book;
+        if (enchant == null) return null;
 
+        ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
         int safeLevel = Math.min(enchant.getMaxLevel(), Math.max(1, level));
         ItemMeta meta = book.getItemMeta();
         if (meta == null) return book;
 
+        boolean isForbidden = isForbiddenEnchant(enchant.getId());
         String title = formatEnchantTitle(enchant, safeLevel);
-        meta.displayName(Component.text("Sách Phù Phép: " + title, NamedTextColor.LIGHT_PURPLE)
+        NamedTextColor titleColor = isForbidden ? NamedTextColor.DARK_RED : NamedTextColor.LIGHT_PURPLE;
+        meta.displayName(Component.text((isForbidden ? "[Cấm Kỵ] " : "Sách Phù Phép: ") + title, titleColor, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
 
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text("Áp dụng cho: " + enchant.getTargetType().getLabel(), NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false));
 
-        if (enchant.isActiveSkill()) {
+        if (isForbidden) {
+            lore.add(Component.text("Phân loại: Tuyệt Học Cấm Kỵ (Độc bản toàn server)", NamedTextColor.DARK_RED)
+                    .decoration(TextDecoration.ITALIC, false));
+        } else if (enchant.isActiveSkill()) {
             lore.add(Component.text("Phân loại: Kỹ Năng Chủ Động (Tối đa Cấp " + toRoman(enchant.getMaxLevel()) + ")", NamedTextColor.GOLD)
                     .decoration(TextDecoration.ITALIC, false));
         } else if (enchant.getMaxLevel() > 1) {
@@ -269,11 +378,11 @@ public class EnchantManager implements Listener {
         lore.add(Component.empty());
         lore.add(Component.text("▶ Chuột Phải vào trang bị (tối đa 6 sách/món)", NamedTextColor.YELLOW)
                 .decoration(TextDecoration.ITALIC, false));
-        if (enchant.getMaxLevel() > 1 && safeLevel < enchant.getMaxLevel()) {
-            lore.add(Component.text("▶ Ghép 2 sách/đồ cùng cấp " + toRoman(safeLevel) + " để nâng lên cấp " + toRoman(safeLevel + 1), NamedTextColor.LIGHT_PURPLE)
+        if (!isForbidden) {
+            lore.add(Component.text("▶ Tỉ lệ ép: 50% Thành công | 30% Giữ đồ | 20% Nổ đồ", NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false));
         }
-        lore.add(Component.text("▶ Gõ /phanra khi cầm sách để tái chế lấy XP & khoáng sản", NamedTextColor.DARK_AQUA)
+        lore.add(Component.text("▶ Gõ /ce để mở Menu Gỡ Phép & Phân Rã", NamedTextColor.DARK_AQUA)
                 .decoration(TextDecoration.ITALIC, false));
 
         meta.lore(lore);
@@ -286,69 +395,7 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // CƠ CHẾ PHÂN RÃ SÁCH (/phanra)
-    // =========================================================================
-
-    public void salvageHeldBook(Player player) {
-        ItemStack hand = player.getInventory().getItemInMainHand();
-        if (hand.getType() != Material.ENCHANTED_BOOK || !hand.hasItemMeta()) {
-            player.sendMessage(Component.text("Bạn phải cầm Sách Phù Phép (EnchantCraft) trên tay chính để phân rã!", NamedTextColor.RED));
-            playSoundSafe(player, "entity.villager.no", 1.0f);
-            return;
-        }
-
-        PersistentDataContainer pdc = hand.getItemMeta().getPersistentDataContainer();
-        String enchantId = pdc.get(bookEnchantKey, PersistentDataType.STRING);
-        if (enchantId == null) {
-            player.sendMessage(Component.text("Cuốn sách này không phải sách phù phép của EnchantCraft!", NamedTextColor.RED));
-            playSoundSafe(player, "entity.villager.no", 1.0f);
-            return;
-        }
-
-        int bookLevel = pdc.getOrDefault(bookLevelKey, PersistentDataType.INTEGER, 1);
-        CustomEnchant enchant = getEnchant(enchantId);
-        String tierId = enchantToTierId.getOrDefault(enchantId.toLowerCase(), "thuong");
-        RandomTier tier = randomTiers.get(tierId);
-
-        int xpReward = ((tier != null) ? tier.salvageLevels : 5) * bookLevel;
-        List<String> itemRewards = (tier != null) ? tier.salvageItems : List.of("EMERALD:2");
-
-        if (hand.getAmount() > 1) {
-            hand.setAmount(hand.getAmount() - 1);
-        } else {
-            player.getInventory().setItemInMainHand(null);
-        }
-
-        if (xpReward > 0) {
-            player.setLevel(player.getLevel() + xpReward);
-        }
-
-        List<String> rewardSummary = new ArrayList<>();
-        if (xpReward > 0) rewardSummary.add("+" + xpReward + " Cấp XP");
-
-        for (String raw : itemRewards) {
-            String[] parts = raw.split(":");
-            Material mat = Material.matchMaterial(parts[0].toUpperCase());
-            int amount = (parts.length > 1 ? parseIntSafe(parts[1], 1) : 1) * bookLevel;
-            if (mat != null && !mat.isAir() && amount > 0) {
-                ItemStack drop = new ItemStack(mat, amount);
-                Map<Integer, ItemStack> rem = player.getInventory().addItem(drop);
-                rem.values().forEach(r -> player.getWorld().dropItemNaturally(player.getLocation(), r));
-                rewardSummary.add(amount + "x " + mat.name());
-            }
-        }
-
-        String bookName = (enchant != null) ? formatEnchantTitle(enchant, bookLevel) : enchantId;
-        playSoundSafe(player, "block.grindstone.use", 1.1f);
-        player.getWorld().spawnParticle(Particle.ENCHANT, player.getLocation().add(0, 1.2, 0), 25, 0.4, 0.4, 0.4, 0.2);
-        player.sendMessage(Component.text("♻ Phân rã thành công ", NamedTextColor.GREEN)
-                .append(Component.text(bookName, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
-                .append(Component.text(" → Nhận: ", NamedTextColor.GREEN))
-                .append(Component.text(String.join(", ", rewardSummary), NamedTextColor.GOLD)));
-    }
-
-    // =========================================================================
-    // GIAO DIỆN QUAY SÁCH /random ce
+    // GIAO DIỆN QUAY SÁCH (/ce -> Quay Sách)
     // =========================================================================
 
     public void openRandomGui(Player player) {
@@ -402,22 +449,15 @@ public class EnchantManager implements Listener {
             gui.setItem(tier.slot, item);
         }
 
-        ItemStack salvageBtn = new ItemStack(Material.GRINDSTONE);
-        ItemMeta sMeta = salvageBtn.getItemMeta();
-        if (sMeta != null) {
-            sMeta.displayName(Component.text("♻ Lò Phân Rã Sách", NamedTextColor.GOLD, TextDecoration.BOLD)
+        ItemStack backBtn = new ItemStack(Material.ARROW);
+        ItemMeta bMeta = backBtn.getItemMeta();
+        if (bMeta != null) {
+            bMeta.displayName(Component.text("« Quay lại Menu Trung Tâm /ce", NamedTextColor.YELLOW)
                     .decoration(TextDecoration.ITALIC, false));
-            sMeta.lore(List.of(
-                    Component.text("Cầm Sách Phù Phép trên tay chính rồi bấm", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                    Component.text("vào đây (hoặc gõ /phanra) để tái chế sách", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                    Component.text("thành Cấp XP và Khoáng Sản hiếm!", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
-                    Component.empty(),
-                    Component.text("▶ Bấm để phân rã sách đang cầm!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
-            ));
-            sMeta.getPersistentDataContainer().set(guiTierKey, PersistentDataType.STRING, "SALVAGE_BUTTON");
-            salvageBtn.setItemMeta(sMeta);
+            bMeta.getPersistentDataContainer().set(guiTierKey, PersistentDataType.STRING, "BACK_TO_CE");
+            backBtn.setItemMeta(bMeta);
         }
-        gui.setItem(22, salvageBtn);
+        gui.setItem(18, backBtn);
 
         player.openInventory(gui);
     }
@@ -434,9 +474,8 @@ public class EnchantManager implements Listener {
         String tierId = clicked.getItemMeta().getPersistentDataContainer().get(guiTierKey, PersistentDataType.STRING);
         if (tierId == null) return;
 
-        if (tierId.equals("SALVAGE_BUTTON")) {
-            player.closeInventory();
-            salvageHeldBook(player);
+        if (tierId.equals("BACK_TO_CE")) {
+            plugin.getCentralGuiManager().openMainHub(player);
             return;
         }
 
@@ -455,7 +494,24 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        String chosenEnchantId = pickFromPool(tier.pool, 0);
+        // Lọc các cuốn Cấm Kỵ đã có chủ nhân nếu quay gói Cấm Kỵ
+        List<String> availablePool = new ArrayList<>();
+        for (String entry : tier.pool) {
+            String cleanId = entry.split(":")[0].toLowerCase();
+            if (isForbiddenEnchant(cleanId)) {
+                if (plugin.getForbiddenManager().isAlreadyClaimed(cleanId)) continue;
+                if (!plugin.getForbiddenManager().canHoldForbidden(player, cleanId)) continue;
+            }
+            availablePool.add(entry);
+        }
+
+        if (availablePool.isEmpty()) {
+            player.sendMessage(Component.text("Toàn bộ tuyệt học Cấm Kỵ đã có chủ nhân hoặc bạn đã sở hữu 1 cuốn Cấm Kỵ!", NamedTextColor.RED));
+            playSoundSafe(player, "entity.villager.no", 1.0f);
+            return;
+        }
+
+        String chosenEnchantId = pickFromPool(availablePool, 0);
         CustomEnchant chosenEnchant = chosenEnchantId != null ? getEnchant(chosenEnchantId) : null;
         if (chosenEnchant == null) {
             player.sendMessage(Component.text("Gói quay này chưa có phù phép hợp lệ trong enchants.yml!", NamedTextColor.RED));
@@ -465,6 +521,11 @@ public class EnchantManager implements Listener {
         player.setLevel(player.getLevel() - tier.costLevels);
         player.getInventory().addItem(createEnchantBook(chosenEnchant.getId(), 1));
         player.closeInventory();
+
+        // Nếu quay trúng Cấm Kỵ: khóa độc bản & cấp danh hiệu ngay
+        if (isForbiddenEnchant(chosenEnchant.getId())) {
+            plugin.getForbiddenManager().claimForbidden(player, chosenEnchant.getId());
+        }
 
         Component tierNameComp = LegacyComponentSerializer.legacyAmpersand().deserialize(tier.displayName);
         player.sendMessage(Component.text("Bạn đã mở ", NamedTextColor.GREEN)
@@ -535,7 +596,7 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // ÉP SÁCH (TỐI ĐA 6 SÁCH, CHẶN TRÙNG KỸ NĂNG CHỦ ĐỘNG, CỘNG DỒN CẤP ĐỘ)
+    // ÉP SÁCH (XÁC SUẤT 50% THÀNH CÔNG / 30% GIỮ ĐỒ / 20% NỔ ĐỒ; CẤM KỴ AN TOÀN)
     // =========================================================================
 
     @EventHandler
@@ -585,6 +646,7 @@ public class EnchantManager implements Listener {
 
         int bookLevel = bookPdc.getOrDefault(bookLevelKey, PersistentDataType.INTEGER, 1);
 
+        // Hợp nhất 2 cuốn sách cùng loại & cùng cấp
         if (target.getType() == Material.ENCHANTED_BOOK && target.hasItemMeta()) {
             PersistentDataContainer targetBookPdc = target.getItemMeta().getPersistentDataContainer();
             String targetEnchantId = targetBookPdc.get(bookEnchantKey, PersistentDataType.STRING);
@@ -634,6 +696,13 @@ public class EnchantManager implements Listener {
             return;
         }
 
+        boolean isForbidden = isForbiddenEnchant(enchant.getId());
+        if (isForbidden && !plugin.getForbiddenManager().canHoldForbidden(player, enchant.getId())) {
+            player.sendMessage(Component.text("✖ [Cấm Kỵ] Bạn đã sở hữu một tuyệt học Cấm Kỵ khác, cơ thể phàm nhân không thể ép thêm!", NamedTextColor.RED));
+            playSoundSafe(player, "entity.villager.no", 1.0f);
+            return;
+        }
+
         ItemMeta targetMeta = target.getItemMeta();
         if (targetMeta == null) return;
 
@@ -654,17 +723,16 @@ public class EnchantManager implements Listener {
                 return;
             }
 
+            event.setCancelled(true);
+            if (cursor.getAmount() > 1) cursor.setAmount(cursor.getAmount() - 1);
+            else player.setItemOnCursor(null);
+
+            if (!rollApplySuccess(player, target)) return;
+
             int nextLevel = existingLevel + 1;
             targetPdc.set(getAppliedKey(enchant.getId()), PersistentDataType.INTEGER, nextLevel);
             updateLoreLine(targetMeta, enchant.getDisplayName(), formatEnchantTitle(enchant, nextLevel));
             target.setItemMeta(targetMeta);
-
-            event.setCancelled(true);
-            if (cursor.getAmount() > 1) {
-                cursor.setAmount(cursor.getAmount() - 1);
-            } else {
-                player.setItemOnCursor(null);
-            }
 
             playSoundSafe(player, "block.anvil.use", 1.3f);
             player.sendMessage(Component.text("✦ Đã nâng cấp phù phép trên trang bị lên ", NamedTextColor.GREEN)
@@ -696,27 +764,61 @@ public class EnchantManager implements Listener {
             return;
         }
 
+        event.setCancelled(true);
+        if (cursor.getAmount() > 1) cursor.setAmount(cursor.getAmount() - 1);
+        else player.setItemOnCursor(null);
+
+        // Sách Cấm Kỵ luôn ép thành công an toàn; 7 bậc còn lại áp dụng 50% / 30% / 20%
+        if (!isForbidden && !rollApplySuccess(player, target)) {
+            return;
+        }
+
         targetPdc.set(getAppliedKey(enchant.getId()), PersistentDataType.INTEGER, bookLevel);
 
         List<Component> lore = targetMeta.hasLore() && targetMeta.lore() != null
                 ? new ArrayList<>(targetMeta.lore())
                 : new ArrayList<>();
-        NamedTextColor lineColor = enchant.isActiveSkill() ? NamedTextColor.GOLD : NamedTextColor.RED;
+        NamedTextColor lineColor = isForbidden ? NamedTextColor.DARK_RED : (enchant.isActiveSkill() ? NamedTextColor.GOLD : NamedTextColor.RED);
         lore.add(Component.text(formatEnchantTitle(enchant, bookLevel), lineColor)
                 .decoration(TextDecoration.ITALIC, false));
         targetMeta.lore(lore);
         targetMeta.setEnchantmentGlintOverride(true);
         target.setItemMeta(targetMeta);
 
-        event.setCancelled(true);
-        if (cursor.getAmount() > 1) {
-            cursor.setAmount(cursor.getAmount() - 1);
+        if (isForbidden) {
+            plugin.getForbiddenManager().claimForbidden(player, enchant.getId());
+            playSoundSafe(player, "ui.toast.challenge_complete", 1.0f);
+            player.sendMessage(Component.text("☠ Khắc ấn thành công tuyệt học Cấm Kỵ ", NamedTextColor.DARK_RED, TextDecoration.BOLD)
+                    .append(Component.text(formatEnchantTitle(enchant, bookLevel), NamedTextColor.RED, TextDecoration.BOLD))
+                    .append(Component.text("!", NamedTextColor.DARK_RED)));
         } else {
-            player.setItemOnCursor(null);
+            playSoundSafe(player, "block.enchantment_table.use", 1.2f);
+            player.sendMessage(Component.text("Ép thành công phù phép " + formatEnchantTitle(enchant, bookLevel) + " (" + (appliedCount + 1) + "/" + MAX_ENCHANTS_PER_ITEM + ")!", NamedTextColor.GREEN));
         }
+    }
 
-        playSoundSafe(player, "block.enchantment_table.use", 1.2f);
-        player.sendMessage(Component.text("Ép thành công phù phép " + formatEnchantTitle(enchant, bookLevel) + " (" + (appliedCount + 1) + "/" + MAX_ENCHANTS_PER_ITEM + ")!", NamedTextColor.GREEN));
+    // Xác suất 50% thành công / 30% thất bại giữ đồ / 20% nổ đồ
+    private boolean rollApplySuccess(Player player, ItemStack targetGear) {
+        if (!plugin.getConfig().getBoolean("apply-chance.enabled", true)) return true;
+
+        double successRate = plugin.getConfig().getDouble("apply-chance.success", 50.0);
+        double failKeepRate = plugin.getConfig().getDouble("apply-chance.fail-keep-item", 30.0);
+        double roll = ThreadLocalRandom.current().nextDouble(100.0);
+
+        if (roll < successRate) {
+            return true;
+        } else if (roll < successRate + failKeepRate) {
+            playSoundSafe(player, "block.anvil.land", 0.8f);
+            player.sendMessage(Component.text("⚠ Ép thất bại! Cuốn sách đã tan biến nhưng trang bị vẫn an toàn.", NamedTextColor.YELLOW));
+            return false;
+        } else {
+            targetGear.setAmount(0);
+            playSoundSafe(player, "entity.item.break", 0.8f);
+            playSoundSafe(player, "entity.generic.explode", 1.3f);
+            player.getWorld().spawnParticle(Particle.EXPLOSION, player.getLocation().add(0, 1, 0), 3, 0.3, 0.3, 0.3, 0);
+            player.sendMessage(Component.text("💥 Năng lượng quá tải! Ép thất bại và trang bị đã nổ tung hoàn toàn!", NamedTextColor.RED, TextDecoration.BOLD));
+            return false;
+        }
     }
 
     private void updateLoreLine(ItemMeta meta, String baseDisplayName, String newTitle) {
@@ -1432,6 +1534,134 @@ public class EnchantManager implements Listener {
 
             try {
                 switch (type) {
+                    // =========================================================
+                    // 11 KỸ NĂNG MỚI TRONG ENCHANTCRAFT 1.2.0 (BAO GỒM 4 CẤM KỴ)
+                    // =========================================================
+                    case "MYRIAD_SWORDS_SHULKER" -> {
+                        LivingEntity lockTarget = target;
+                        if (lockTarget == null) {
+                            RayTraceResult ray = self.getWorld().rayTraceEntities(self.getEyeLocation(), self.getLocation().getDirection(), 32.0, e -> e instanceof LivingEntity && e != self);
+                            if (ray != null && ray.getHitEntity() instanceof LivingEntity hit) {
+                                lockTarget = hit;
+                            }
+                        }
+                        if (lockTarget != null) {
+                            plugin.getForbiddenManager().triggerMyriadSwordsShulker(self, lockTarget);
+                        } else {
+                            self.sendActionBar(Component.text("✖ Vạn Kiếm Triều Lai: Hãy ngắm vào một mục tiêu!", NamedTextColor.RED));
+                        }
+                    }
+                    case "OUT_OF_CONTROL" -> plugin.getForbiddenManager().triggerOutOfControl(self);
+                    case "IMMOBILIZE_DISARM" -> {
+                        if (target != null) {
+                            int durationTicks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 50) + (level - 1) * 10;
+                            plugin.getForbiddenManager().applyImmobilize(target, durationTicks);
+                        }
+                    }
+                    case "BLOODLUST" -> {
+                        if (target != null) {
+                            double hpThreshold = parts.length > 1 ? Double.parseDouble(parts[1]) : 0.50;
+                            int ticks = parts.length > 2 ? Integer.parseInt(parts[2]) : 60;
+                            AttributeInstance attr = target.getAttribute(Attribute.MAX_HEALTH);
+                            double max = attr != null ? attr.getValue() : 20.0;
+                            if (target.getHealth() <= max * hpThreshold) {
+                                self.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, level, true, false));
+                                self.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, ticks, level, true, false));
+                                if (rawEvent instanceof EntityDamageByEntityEvent dmgEvent) {
+                                    dmgEvent.setDamage(dmgEvent.getDamage() * (1.2 + level * 0.1));
+                                }
+                                self.sendActionBar(Component.text("🩸 Khát Máu: Tăng tốc & bạo kích!", NamedTextColor.RED));
+                            }
+                        }
+                    }
+                    case "BERSERK_RAGE" -> {
+                        double threshold = parts.length > 1 ? Double.parseDouble(parts[1]) : 0.40;
+                        AttributeInstance attr = self.getAttribute(Attribute.MAX_HEALTH);
+                        double max = attr != null ? attr.getValue() : 20.0;
+                        if (self.getHealth() <= max * threshold) {
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 60, 1 + level, true, false));
+                            self.getWorld().spawnParticle(Particle.ANGRY_VILLAGER, self.getLocation().add(0, 1.5, 0), 3, 0.3, 0.3, 0.3, 0);
+                        }
+                    }
+                    case "ROAR_WAVE" -> {
+                        double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 7.0) + (level - 1) * 1.5;
+                        int debuffTicks = (parts.length > 2 ? Integer.parseInt(parts[2]) : 60) + (level - 1) * 20;
+                        playSoundSafe(self, "entity.warden.roar", 1.1f);
+                        self.getWorld().spawnParticle(Particle.SONIC_BOOM, self.getLocation().add(0, 1, 0), 5, 1.5, 0.5, 1.5, 0);
+                        for (Entity e : self.getWorld().getNearbyEntities(self.getLocation(), radius, radius, radius)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                Vector push = le.getLocation().toVector().subtract(self.getLocation().toVector());
+                                if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
+                                le.setVelocity(push.setY(0).normalize().multiply(1.6).setY(0.5));
+                                le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, debuffTicks, level));
+                                le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, debuffTicks, 2));
+                            }
+                        }
+                    }
+                    case "POISON_DOMAIN" -> {
+                        double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 8.0) + (level - 1) * 1.5;
+                        int durationTicks = (parts.length > 2 ? Integer.parseInt(parts[2]) : 120) + (level - 1) * 20;
+                        Location center = self.getLocation().clone();
+                        World w = center.getWorld();
+                        playSoundSafe(self, "entity.witch.throw", 0.9f);
+                        self.sendActionBar(Component.text("☠ Lãnh Địa Độc: Chướng khí bao phủ!", NamedTextColor.DARK_GREEN, TextDecoration.BOLD));
+
+                        new BukkitRunnable() {
+                            int ticks = 0;
+                            @Override
+                            public void run() {
+                                if (ticks >= durationTicks) {
+                                    cancel();
+                                    return;
+                                }
+                                for (int a = 0; a < 360; a += 15) {
+                                    double rad = Math.toRadians(a + ticks * 4);
+                                    w.spawnParticle(Particle.ITEM_SLIME, center.clone().add(Math.cos(rad) * radius, 0.4, Math.sin(rad) * radius), 2, 0.2, 0.3, 0.2, 0);
+                                }
+                                if (ticks % 20 == 0) {
+                                    for (Entity e : w.getNearbyEntities(center, radius, 4.0, radius)) {
+                                        if (e instanceof LivingEntity le && le != self) {
+                                            le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 40, 1 + level));
+                                            le.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0));
+                                            le.damage(2.5 * lvlMult, self);
+                                        }
+                                    }
+                                }
+                                ticks += 5;
+                            }
+                        }.runTaskTimer(plugin, 0L, 5L);
+                    }
+                    case "HOLY_SHIELD" -> {
+                        int absAmp = (parts.length > 1 ? Integer.parseInt(parts[1]) : 3) + (level - 1);
+                        double healAmt = (parts.length > 2 ? Double.parseDouble(parts[2]) : 4.0) * lvlMult;
+                        self.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 200, absAmp - 1));
+                        healPlayer(self, healAmt);
+                        for (PotionEffect ef : new ArrayList<>(self.getActivePotionEffects())) {
+                            if (NEGATIVE_EFFECTS.contains(ef.getType())) {
+                                self.removePotionEffect(ef.getType());
+                            }
+                        }
+                        self.getWorld().spawnParticle(Particle.END_ROD, self.getLocation().add(0, 1.2, 0), 25, 0.6, 0.8, 0.6, 0.05);
+                        playSoundSafe(self, "block.beacon.power_select", 1.3f);
+                        self.sendActionBar(Component.text("✦ Thánh Quang Hộ Thuẫn: Thanh tẩy & tạo giáp ánh sáng!", NamedTextColor.YELLOW));
+                    }
+                    case "GOD_AEGIS" -> {
+                        if (rawEvent instanceof EntityDamageByEntityEvent dmgEvent && dmgEvent.getFinalDamage() >= 6.0) {
+                            double blockedDmg = dmgEvent.getFinalDamage();
+                            dmgEvent.setCancelled(true);
+                            self.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, self.getLocation().add(0, 1.2, 0), 25, 0.5, 0.6, 0.5, 0.1);
+                            playSoundSafe(self, "block.bell.use", 1.2f);
+                            self.sendActionBar(Component.text("🛡 Thần Hộ Thuẫn: Miễn nhiễm & phản 100% sát thương!", NamedTextColor.GOLD, TextDecoration.BOLD));
+                            if (target != null) {
+                                target.setHealth(Math.max(0.0, target.getHealth() - blockedDmg));
+                                target.damage(0.01, self);
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TOÀN BỘ HIỆU ỨNG CŨ TỪ BẢN 1.0.0 (GIỮ NGUYÊN 100%)
+                    // =========================================================
                     case "BACH_HO_SWORD_WAVE" -> {
                         Location origin = self.getEyeLocation();
                         Vector dir = origin.getDirection().normalize();
