@@ -1,12 +1,12 @@
 package com.enchantcraft;
 
+import com.enchantcraft.enchants.CustomEnchant;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -45,12 +45,10 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         return true;
     }
 
-    // 1. GIAO DIỆN CHÍNH KHI GÕ /CE
     public void openMainHub(Player player) {
         Inventory inv = Bukkit.createInventory(null, 27, TITLE_MAIN);
         fillGlassBorder(inv);
 
-        // Ô 10: Quay sách
         inv.setItem(10, createIcon(Material.ENDER_EYE, "§e§lQuay Sách Phù Phép", List.of(
                 "§7Mở giao diện quay ngẫu nhiên 91 cuốn sách",
                 "§7Từ bậc §fThường §7đến §5Thượng Cổ §7& §4Cấm Kỵ",
@@ -58,7 +56,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 "§a▶ Bấm để mở kho quay sách"
         )));
 
-        // Ô 12: Gỡ 1 phù phép
         inv.setItem(12, createIcon(Material.ANVIL, "§b§lGỡ Từng Phù Phép", List.of(
                 "§7Tách riêng 1 dòng phù phép EnchantCraft",
                 "§7ra khỏi trang bị đang cầm trên tay chính",
@@ -67,7 +64,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 "§a▶ Cầm đồ trên tay và bấm để chọn"
         )));
 
-        // Ô 14: Phân rã trang bị (2 lựa chọn)
         inv.setItem(14, createIcon(Material.GRINDSTONE, "§6§lPhân Rã & Tẩy Phù Phép", List.of(
                 "§7• §aLựa chọn 1: §7Tẩy sạch phù phép & giữ đồ (+XP)",
                 "§7• §cLựa chọn 2: §7Phá hủy hoàn toàn trang bị (+XP lớn)",
@@ -75,7 +71,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 "§a▶ Cầm đồ trên tay và bấm để chọn"
         )));
 
-        // Ô 16: Thư Viện 91 Phù Phép (Chỉ xem)
         inv.setItem(16, createIcon(Material.BOOKSHELF, "§d§lThư Viện 91 Phù Phép (Chỉ Xem)", List.of(
                 "§7Tra cứu toàn bộ 91 cuốn sách chia theo 8 bậc",
                 "§7Xem công dụng, loại trang bị và chủ nhân Cấm Kỵ",
@@ -84,9 +79,8 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 "§a▶ Bấm để mở thư viện"
         )));
 
-        // Ô 22: Quy tắc ép sách
         inv.setItem(22, createIcon(Material.ENCHANTED_BOOK, "§5§lQuy Tắc Ép Sách (1.2.0)", List.of(
-                "§7Kéo thả sách vào trang bị trong túi đồ để ép:",
+                "§7Chuột phải sách vào trang bị trong túi đồ để ép:",
                 "§a• 50% Thành công: §7Khắc ấn phù phép lên trang bị",
                 "§e• 30% Thất bại an toàn: §7Mất sách, giữ nguyên đồ",
                 "§c• 20% Quá tải nổ đồ: §7Mất sách và phá hủy trang bị",
@@ -97,42 +91,31 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         player.playSound(player.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 0.8f, 1.2f);
     }
 
-    // 2. THƯ VIỆN 91 PHÙ PHÉP (CHỈ XEM - PHÂN TRANG 45 SÁCH/TRANG)
     public void openLibraryGui(Player player, int page) {
-        ConfigurationSection enchantsSec = plugin.getEnchantManager().getEnchantsConfig().getConfigurationSection("enchants");
-        if (enchantsSec == null) return;
-
-        List<String> keys = new ArrayList<>(enchantsSec.getKeys(false));
+        List<CustomEnchant> all = new ArrayList<>(plugin.getEnchantManager().getAllEnchants());
         int itemsPerPage = 45;
-        int maxPage = Math.max(1, (int) Math.ceil((double) keys.size() / itemsPerPage));
+        int maxPage = Math.max(1, (int) Math.ceil((double) all.size() / itemsPerPage));
         int safePage = Math.max(1, Math.min(page, maxPage));
         libraryPage.put(player.getUniqueId(), safePage);
 
         Inventory inv = Bukkit.createInventory(null, 54, TITLE_LIBRARY_PREFIX + safePage + "/" + maxPage + ")");
 
         int start = (safePage - 1) * itemsPerPage;
-        int end = Math.min(start + itemsPerPage, keys.size());
+        int end = Math.min(start + itemsPerPage, all.size());
 
         for (int i = start; i < end; i++) {
-            String key = keys.get(i);
-            ConfigurationSection sec = enchantsSec.getConfigurationSection(key);
-            if (sec == null) continue;
-
-            String name = sec.getString("display_name", key);
-            String target = sec.getString("target", "ALL");
-            String desc = sec.getString("description", "");
-            int maxLvl = sec.getInt("max_level", 1);
-            boolean isForbidden = sec.getBoolean("forbidden", false);
+            CustomEnchant ce = all.get(i);
+            boolean isForbidden = plugin.getEnchantManager().isForbiddenEnchant(ce.getId());
 
             Material iconMat = isForbidden ? Material.NETHERITE_SCRAP : Material.ENCHANTED_BOOK;
             String color = isForbidden ? "§4§l" : "§e";
 
             List<String> lore = new ArrayList<>();
-            lore.add("§7Trang bị: §f" + target + " §8| §7Cấp tối đa: §b" + maxLvl);
-            lore.add("§7Mô tả: §f" + desc);
+            lore.add("§7Trang bị: §f" + ce.getTargetType().getLabel() + " §8| §7Cấp tối đa: §b" + ce.getMaxLevel());
+            lore.add("§7Mô tả: §f" + ce.getDescription());
 
             if (isForbidden) {
-                String ownerUuid = plugin.getConfig().getString("forbidden." + key + ".owner-uuid", "");
+                String ownerUuid = plugin.getConfig().getString("forbidden." + ce.getId() + ".owner-uuid", "");
                 if (ownerUuid.isEmpty()) {
                     lore.add("§aTrạng thái: Chưa có chủ nhân (Độc bản)");
                 } else {
@@ -142,10 +125,9 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             }
             lore.add("§8[Chế độ chỉ xem]");
 
-            inv.setItem(i - start, createIcon(iconMat, color + name, lore));
+            inv.setItem(i - start, createIcon(iconMat, color + ce.getDisplayName(), lore));
         }
 
-        // Hàng điều hướng dưới cùng (Slot 45 - 53)
         ItemStack glass = createIcon(Material.BLACK_STAINED_GLASS_PANE, " ", List.of());
         for (int s = 45; s < 54; s++) inv.setItem(s, glass);
 
@@ -160,7 +142,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         player.openInventory(inv);
     }
 
-    // 3. MENU GỠ TỪNG PHÙ PHÉP
     private void openSingleDisenchantGui(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (hand.getType().isAir()) {
@@ -184,7 +165,8 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             String key = entry.getKey();
             int level = entry.getValue();
             int totalCost = costPerLevel * level;
-            String name = plugin.getEnchantManager().getDisplayName(key);
+            CustomEnchant ce = plugin.getEnchantManager().getEnchant(key);
+            String name = ce != null ? ce.getDisplayName() : key;
 
             inv.setItem(slot++, createIcon(Material.ENCHANTED_BOOK, "§e" + name + " §7(Cấp " + level + ")", List.of(
                     "§7Mã: §8" + key,
@@ -199,7 +181,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         player.openInventory(inv);
     }
 
-    // 4. MENU PHÂN RÃ 2 LỰA CHỌN
     private void openSalvageGui(Player player) {
         ItemStack hand = player.getInventory().getItemInMainHand();
         int total = hand.getEnchantments().size() + plugin.getEnchantManager().countCustomEnchants(hand);
@@ -230,7 +211,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         player.openInventory(inv);
     }
 
-    // 5. XỬ LÝ CLICK TRONG TẤT CẢ CÁC MENU /CE (KHÓA TUYỆT ĐỐI VIỆC LẤY ĐỒ TỪ THƯ VIỆN)
     @EventHandler
     public void onMenuClick(InventoryClickEvent event) {
         String title = event.getView().getTitle();
@@ -241,7 +221,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             return;
         }
 
-        // Chặn tuyệt đối mọi thao tác lấy/di chuyển item trong các GUI này
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) return;
         int slot = event.getRawSlot();
@@ -287,7 +266,8 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             player.setLevel(player.getLevel() - cost);
             plugin.getEnchantManager().removeEnchant(hand, key);
             if (plugin.getConfig().getBoolean("disenchant.return-as-book", true)) {
-                player.getInventory().addItem(plugin.getEnchantManager().createBook(key, level));
+                ItemStack book = plugin.getEnchantManager().createEnchantBook(key, level);
+                if (book != null) player.getInventory().addItem(book);
             }
             player.playSound(player.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 1.0f, 1.1f);
             player.sendMessage("§aĐã gỡ phù phép thành công (tốn §e" + cost + " cấp XP§a)!");
