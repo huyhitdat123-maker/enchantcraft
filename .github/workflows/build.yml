@@ -26,5 +26,5 @@ jobs:
       - name: Xuất file JAR
         uses: actions/upload-artifact@v4
         with:
-          name: EnchantCraft-1.21.11
+          name: EnchantCraft-1.2.0
           path: target/EnchantCraft-*.jar
