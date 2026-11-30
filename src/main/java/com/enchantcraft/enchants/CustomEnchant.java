@@ -8,22 +8,30 @@ public class CustomEnchant {
 
     public enum TargetType {
         ALL("Tất cả trang bị"),
-        WEAPON("Vũ khí (Kiếm / Rìu / Cung / Nỏ / Đinh ba)"),
+        WEAPON("Vũ khí (Kiếm / Rìu / Cung / Nỏ / Đinh ba / Chùy)"),
         SWORD("Kiếm"),
         AXE("Rìu"),
+        MACE("Chùy (Mace)"),
         SWORD_AXE("Kiếm & Rìu"),
+        AXE_MACE("Rìu & Chùy (Mace)"),
+        WEAPON_BOW("Vũ khí cận chiến & Cung/Nỏ"),
+        WEAPON_TOOL("Vũ khí & Công cụ đào"),
+        SWORD_PICKAXE("Kiếm & Cúp"),
         BOW("Cung & Nỏ"),
         TRIDENT("Đinh ba"),
         TOOL("Công cụ đào (Cúp / Rìu / Xẻng / Cuốc)"),
         PICKAXE("Cúp"),
+        PICKAXE_SHOVEL("Cúp & Xẻng"),
         HOE("Cuốc"),
         FISHING_ROD("Cần câu"),
+        SHIELD("Khiên"),
         ARMOR("Tất cả Giáp"),
         HELMET("Mũ giáp"),
         CHESTPLATE("Áo giáp"),
         HELMET_CHESTPLATE("Mũ & Áo giáp"),
         LEGGINGS("Quần giáp"),
-        BOOTS("Giày");
+        BOOTS("Giày"),
+        LEGGINGS_BOOTS("Quần & Giày");
 
         private final String label;
 
@@ -37,29 +45,45 @@ public class CustomEnchant {
 
         public boolean matches(Material mat) {
             String name = mat.name();
+            boolean isSword = name.endsWith("_SWORD");
+            boolean isAxe = name.endsWith("_AXE");
+            boolean isPickaxe = name.endsWith("_PICKAXE");
+            boolean isShovel = name.endsWith("_SHOVEL");
+            boolean isHoe = name.endsWith("_HOE");
+            boolean isBow = mat == Material.BOW || mat == Material.CROSSBOW;
+            boolean isMace = mat == Material.MACE;
+            boolean isTrident = mat == Material.TRIDENT;
+
             return switch (this) {
-                case ALL -> name.endsWith("_SWORD") || name.endsWith("_AXE") || name.endsWith("_PICKAXE")
-                        || name.endsWith("_SHOVEL") || name.endsWith("_HOE") || name.endsWith("_HELMET")
-                        || name.endsWith("_CHESTPLATE") || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS")
-                        || mat == Material.BOW || mat == Material.CROSSBOW || mat == Material.TRIDENT
-                        || mat == Material.FISHING_ROD || mat == Material.SHIELD || mat == Material.MACE;
-                case WEAPON -> name.endsWith("_SWORD") || name.endsWith("_AXE") || mat == Material.BOW
-                        || mat == Material.CROSSBOW || mat == Material.TRIDENT || mat == Material.MACE;
-                case SWORD -> name.endsWith("_SWORD");
-                case AXE -> name.endsWith("_AXE");
-                case SWORD_AXE -> name.endsWith("_SWORD") || name.endsWith("_AXE");
-                case BOW -> mat == Material.BOW || mat == Material.CROSSBOW;
-                case TRIDENT -> mat == Material.TRIDENT;
-                case TOOL -> name.endsWith("_PICKAXE") || name.endsWith("_AXE") || name.endsWith("_SHOVEL") || name.endsWith("_HOE");
-                case PICKAXE -> name.endsWith("_PICKAXE");
-                case HOE -> name.endsWith("_HOE");
+                case ALL -> isSword || isAxe || isPickaxe || isShovel || isHoe
+                        || name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE")
+                        || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS")
+                        || isBow || isTrident || mat == Material.FISHING_ROD
+                        || mat == Material.SHIELD || isMace;
+                case WEAPON -> isSword || isAxe || isBow || isTrident || isMace;
+                case SWORD -> isSword;
+                case AXE -> isAxe;
+                case MACE -> isMace;
+                case SWORD_AXE -> isSword || isAxe;
+                case AXE_MACE -> isAxe || isMace;
+                case WEAPON_BOW -> isSword || isAxe || isBow || isTrident || isMace;
+                case WEAPON_TOOL -> isSword || isAxe || isPickaxe || isShovel || isHoe || isMace || isTrident;
+                case SWORD_PICKAXE -> isSword || isPickaxe;
+                case BOW -> isBow;
+                case TRIDENT -> isTrident;
+                case TOOL -> isPickaxe || isAxe || isShovel || isHoe;
+                case PICKAXE -> isPickaxe;
+                case PICKAXE_SHOVEL -> isPickaxe || isShovel;
+                case HOE -> isHoe;
                 case FISHING_ROD -> mat == Material.FISHING_ROD;
+                case SHIELD -> mat == Material.SHIELD;
                 case ARMOR -> name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE") || name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
                 case HELMET -> name.endsWith("_HELMET");
                 case CHESTPLATE -> name.endsWith("_CHESTPLATE");
                 case HELMET_CHESTPLATE -> name.endsWith("_HELMET") || name.endsWith("_CHESTPLATE");
                 case LEGGINGS -> name.endsWith("_LEGGINGS");
                 case BOOTS -> name.endsWith("_BOOTS");
+                case LEGGINGS_BOOTS -> name.endsWith("_LEGGINGS") || name.endsWith("_BOOTS");
             };
         }
     }
