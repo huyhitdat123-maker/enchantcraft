@@ -12,7 +12,7 @@ random_tiers:
       - "EMERALD:2"
     broadcast: false
     lore:
-      - "&7Quay hên xui nhận 1 trong 80 cuốn từ mọi bậc:"
+      - "&7Quay hên xui nhận 1 trong 89 cuốn từ mọi bậc:"
       - "&f• Thường: 50% &7| &bHiếm: 28% &7| &dSử Thi: 14%"
       - "&6• Huyền Thoại: 5% &7| &cTruyền Thuyết: 2%"
       - "&4• Vô Song: 0.8% &7| &5Thượng Cổ: 0.2%"
@@ -110,7 +110,7 @@ random_tiers:
       - "ANCIENT_DEBRIS:1"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(17 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(18 cuốn):"
       - "&8Phân rã hoàn lại: &a+30 Cấp XP &7+ &c1 Mảnh Vỡ Cổ Đại"
     pool:
       - "dao_mach_quang"
@@ -130,6 +130,7 @@ random_tiers:
       - "hap_huyet"
       - "ke_trom"
       - "trong_truong"
+      - "doi_mat_bien_ca"
 
   huyen_thoai:
     display_name: "&6&lGói Sách: Huyền Thoại"
@@ -141,7 +142,7 @@ random_tiers:
       - "NETHERITE_INGOT:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(6 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(7 cuốn):"
       - "&8Phân rã hoàn lại: &a+50 Cấp XP &7+ &81 Thỏi Netherite"
     pool:
       - "dao_3x3"
@@ -150,6 +151,7 @@ random_tiers:
       - "trau_bo"
       - "phuong_hoang"
       - "van_kiem"
+      - "thuong_xuyen_pha"
 
   truyen_thuyet:
     display_name: "&c&lGói Sách: Truyền Thuyết"
@@ -161,7 +163,7 @@ random_tiers:
       - "NETHERITE_INGOT:2"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bộ &cNgũ Thánh Thú &7(5 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn &cTruyền Thuyết & Ngũ Thánh &7(8 cuốn):"
       - "&8Phân rã hoàn lại: &a+80 Cấp XP &7+ &82 Thỏi Netherite"
     pool:
       - "thanh_long"
@@ -169,6 +171,9 @@ random_tiers:
       - "chu_tuoc"
       - "huyen_vu"
       - "ky_lan"
+      - "dinh_than_thuat"
+      - "can_dau_van"
+      - "thien_nhan"
 
   vo_song:
     display_name: "&4&lGói Sách: Vô Song"
@@ -180,12 +185,15 @@ random_tiers:
       - "NETHER_STAR:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(3 cuốn):"
+      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(6 cuốn):"
       - "&8Phân rã hoàn lại: &a+120 Cấp XP &7+ &f1 Sao Nether"
     pool:
       - "kiem_than"
       - "tram_hon"
       - "diet_than"
+      - "hoa_nhan_kim_tinh"
+      - "thuong_khung"
+      - "can_mon"
 
   thuong_co:
     display_name: "&5&lGói Sách: Thượng Cổ"
@@ -198,11 +206,12 @@ random_tiers:
       - "NETHERITE_BLOCK:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(2 cuốn):"
+      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(3 cuốn):"
       - "&8Phân rã hoàn lại: &a+200 Cấp XP &7+ &f2 Sao Nether &7+ &81 Khối Netherite"
     pool:
       - "tu_thanh"
       - "nguyen_phuong"
+      - "cuu_ngu_chi_ton"
 
   cam_ky:
     display_name: "&4&lKho Tàng Tuyệt Học Cấm Kỵ"
@@ -224,14 +233,14 @@ random_tiers:
       - "mat_kiem_soat"
 
 # ==============================================================================
-# DANH SÁCH 84 PHÙ PHÉP (80 PHÙ PHÉP GỐC + 4 CẤM KỴ)
+# DANH SÁCH 93 PHÙ PHÉP (89 PHÙ PHÉP + 4 CẤM KỴ)
 # ==============================================================================
 enchants:
   # -------------------- 0. 4 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
   vu_dieu_nguyen_tu:
     display_name: "Vũ Điệu Nguyên Tử"
     target: FISHING_ROD
-    description: "[Cấm Kỵ] Chuột trái cần câu thả 68 quả TNT trong bán kính 70 block rơi từ trên trời nổ cùng lúc (không lửa)"
+    description: "[Cấm Kỵ] Chuột trái cần câu thả 90 quả TNT trong bán kính 70 block rơi từ trên trời nổ cùng lúc (không lửa)"
     trigger: INTERACT
     chance: 1.0
     cooldown: 30
@@ -239,12 +248,12 @@ enchants:
     active_skill: true
     forbidden: true
     actions:
-      - "ATOMIC_DANCE:70.0:68"
+      - "ATOMIC_DANCE:70.0:90"
 
   van_kiem_trieu_lai:
     display_name: "Vạn Kiếm Triều Lai"
     target: SWORD
-    description: "[Cấm Kỵ] Chuột phải triệu hồi 100 thanh kiếm tốc độ cao bay nối đuôi nhau truy đuổi mục tiêu"
+    description: "[Cấm Kỵ] Chuột phải phóng 104 tia kiếm khí từ 2 bên vai (4 tia/lượt) nối đuôi nhau truy đuổi mục tiêu"
     trigger: INTERACT
     chance: 1.0
     cooldown: 25
@@ -812,7 +821,7 @@ enchants:
     actions:
       - "BLINK:10.0"
 
-  # -------------------- 3. BẬC SỬ THI (17 CUỐN) --------------------
+  # -------------------- 3. BẬC SỬ THI (18 CUỐN) --------------------
   dao_mach_quang:
     display_name: "Thợ Mỏ Thần Tốc"
     target: TOOL
@@ -1008,7 +1017,18 @@ enchants:
     actions:
       - "BLACK_HOLE:6.0:3"
 
-  # -------------------- 4. BẬC HUYỀN THOẠI (6 CUỐN) --------------------
+  doi_mat_bien_ca:
+    display_name: "Đôi Mắt Biển Cả"
+    target: HELMET
+    description: "Nhận quyền năng Ống Dẫn Biển (Conduit), thở & nhìn rõ dưới nước và giật tia nước diệt quái lại gần"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 2
+    max_level: 3
+    actions:
+      - "OCEAN_EYES"
+
+  # -------------------- 4. BẬC HUYỀN THOẠI (7 CUỐN) --------------------
   dao_3x3:
     display_name: "Đào Hầm 3x3"
     target: TOOL
@@ -1079,7 +1099,18 @@ enchants:
     actions:
       - "SWORD_BARRAGE:15:6.0"
 
-  # -------------------- 5. BẬC TRUYỀN THUYẾT - NGŨ THÁNH THÚ (5 CUỐN) --------------------
+  thuong_xuyen_pha:
+    display_name: "Thương Xuyên Phá"
+    target: TRIDENT
+    description: "Đòn đâm hoặc phóng đinh ba xuyên qua 60%–100% giáp gây sát thương chuẩn và phá độ bền giáp"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "ARMOR_PIERCE:0.60"
+
+  # -------------------- 5. BẬC TRUYỀN THUYẾT & NGŨ THÁNH THÚ (8 CUỐN) --------------------
   thanh_long:
     display_name: "Thanh Long"
     target: WEAPON
@@ -1149,7 +1180,41 @@ enchants:
       - "DOUBLE_DROP:0.20"
       - "EXP_BOOST:3"
 
-  # -------------------- 6. BẬC VÔ SONG (3 CUỐN) --------------------
+  dinh_than_thuat:
+    display_name: "Định Thân Thuật"
+    target: WEAPON
+    description: "[Kỹ năng] Chuột phải khóa cứng mục tiêu đang ngắm trong 3–5 giây, không thể di chuyển hay phản kháng"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 12
+    max_level: 3
+    active_skill: true
+    actions:
+      - "DINH_THAN_THUAT:3"
+
+  can_dau_van:
+    display_name: "Cân Đẩu Vân"
+    target: BOOTS
+    description: "[Kỹ năng] Ngồi + Nhảy triệu hồi mây lành bay tự do trên không trong 5–8 giây và miễn nhiễm sát thương rơi"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 4
+    active_skill: true
+    actions: []
+
+  thien_nhan:
+    display_name: "Thiên Nhãn"
+    target: HELMET
+    description: "Mở rộng tầm khóa mục tiêu lên 50 block, soi máu đối thủ và tăng tỉ lệ đánh Chí Mạng x1.5 sát thương"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    actions:
+      - "THIEN_NHAN_SCAN"
+
+  # -------------------- 6. BẬC VÔ SONG (6 CUỐN) --------------------
   kiem_than:
     display_name: "Kiếm Thần"
     target: SWORD
@@ -1188,7 +1253,43 @@ enchants:
       - "SHRED_ARMOR:15"
       - "STRIP_BUFFS"
 
-  # -------------------- 7. BẬC THƯỢNG CỔ (2 CUỐN) --------------------
+  hoa_nhan_kim_tinh:
+    display_name: "Hỏa Nhãn Kim Tinh"
+    target: HELMET
+    description: "[Kỹ năng] Soi xuyên tường & phá tàng hình 35 block; bấm Shift bắn 2 tia hỏa nhãn thiêu đốt xuyên giáp"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 2
+    max_level: 3
+    active_skill: true
+    actions:
+      - "TRUE_SIGHT:35.0"
+
+  thuong_khung:
+    display_name: "Thương Khung"
+    target: SWORD_AXE
+    description: "[Kỹ năng] Chuột phải triệu hồi cự kiếm năng lượng từ tầng mây giáng xuống hất tung và gây sát thương chuẩn diện rộng"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 10
+    max_level: 3
+    active_skill: true
+    actions:
+      - "THUONG_KHUNG_SLASH"
+
+  can_mon:
+    display_name: "Can Môn"
+    target: CHESTPLATE
+    description: "[Kỹ năng] Ngồi + Chuột phải khai mở Cửa Càn 8s: miễn nhiễm khống chế, tăng Sức Mạnh & vòng bát quái đẩy bật địch"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 20
+    max_level: 3
+    active_skill: true
+    actions:
+      - "CAN_MON_GATE:8"
+
+  # -------------------- 7. BẬC THƯỢNG CỔ (3 CUỐN) --------------------
   tu_thanh:
     display_name: "Tứ Thánh Hợp Nhất"
     target: CHESTPLATE
@@ -1219,3 +1320,15 @@ enchants:
       - "POTION_SELF:strength:3:200"
       - "POTION_SELF:fire_resistance:1:200"
       - "PHOENIX_SHOCKWAVE:10.0:12.0"
+
+  cuu_ngu_chi_ton:
+    display_name: "Cửu Ngũ Chí Tôn"
+    target: HELMET_CHESTPLATE
+    description: "[Kỹ năng] Tăng giới hạn tim & Kháng Cự; bấm Shift tỏa Long Uy 12 block xóa sạch buff và khuất phục kẻ địch"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: true
+    actions:
+      - "POTION_SELF:resistance:2:100"
