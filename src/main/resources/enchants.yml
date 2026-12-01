@@ -1,11 +1,237 @@
+# ==============================================================================
+# CẤU HÌNH QUAY SÁCH & PHÂN RÃ SÁCH (/ce -> QUAY SÁCH PHÙ PHÉP)
+# ==============================================================================
+random_tiers:
+  bi_an:
+    display_name: "&e&lTúi Mù Thần Bí"
+    icon: ENDER_EYE
+    slot: 4
+    cost_levels: 45
+    salvage_levels: 5
+    salvage_items:
+      - "EMERALD:2"
+    broadcast: false
+    lore:
+      - "&7Quay hên xui nhận 1 trong 80 cuốn từ mọi bậc:"
+      - "&f• Thường: 50% &7| &bHiếm: 28% &7| &dSử Thi: 14%"
+      - "&6• Huyền Thoại: 5% &7| &cTruyền Thuyết: 2%"
+      - "&4• Vô Song: 0.8% &7| &5Thượng Cổ: 0.2%"
+    pool:
+      - "TIER:thuong:500"
+      - "TIER:hiem:280"
+      - "TIER:su_thi:140"
+      - "TIER:huyen_thoai:50"
+      - "TIER:truyen_thuyet:20"
+      - "TIER:vo_song:8"
+      - "TIER:thuong_co:2"
+
+  thuong:
+    display_name: "&f&lGói Sách: Thường"
+    icon: BOOK
+    slot: 10
+    cost_levels: 25
+    salvage_levels: 5
+    salvage_items:
+      - "EMERALD:2"
+    broadcast: false
+    lore:
+      - "&7Chắc chắn nhận 1 cuốn bậc &fThường &7(29 cuốn):"
+      - "&8Phân rã hoàn lại: &a+5 Cấp XP &7+ &22 Ngọc Lục Bảo"
+    pool:
+      - "hut_mau"
+      - "mat_than"
+      - "gai_doc"
+      - "chuc_phuc"
+      - "troi_chan"
+      - "lien_ket"
+      - "don_tho"
+      - "ca"
+      - "hen_xui"
+      - "kiem_gay"
+      - "phan_boi"
+      - "do_fake"
+      - "gay_chan"
+      - "mu_che_mat"
+      - "yeu_qua"
+      - "tu_huy"
+      - "pham_an"
+      - "truot_tay"
+      - "thu_loi"
+      - "nang_chi"
+      - "mieng_rong"
+      - "say_xin"
+      - "tu_die"
+      - "xui_xeo"
+      - "het_gia"
+      - "nam_cham_quai"
+      - "thoi_rua"
+      - "lac_duong"
+      - "tu_thieu"
+
+  hiem:
+    display_name: "&b&lGói Sách: Hiếm"
+    icon: ENCHANTED_BOOK
+    slot: 11
+    cost_levels: 50
+    salvage_levels: 15
+    salvage_items:
+      - "DIAMOND:2"
+    broadcast: false
+    lore:
+      - "&7Chắc chắn nhận 1 cuốn bậc &bHiếm &7(18 cuốn):"
+      - "&8Phân rã hoàn lại: &a+15 Cấp XP &7+ &b2 Kim Cương"
+    pool:
+      - "loi_dinh"
+      - "chem_lan"
+      - "cung_no"
+      - "tu_sua"
+      - "giap_no"
+      - "giap_ao"
+      - "sat_thu"
+      - "kiem_mu"
+      - "phan_chan"
+      - "bang_phong"
+      - "thuy_than"
+      - "mat_sang"
+      - "chuot_chui"
+      - "no_bung"
+      - "than_nong"
+      - "kho_heo_hoa"
+      - "ho_than"
+      - "buoc_nhay"
+
+  su_thi:
+    display_name: "&d&lGói Sách: Sử Thi"
+    icon: AMETHYST_CLUSTER
+    slot: 12
+    cost_levels: 85
+    salvage_levels: 30
+    salvage_items:
+      - "ANCIENT_DEBRIS:1"
+    broadcast: false
+    lore:
+      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(17 cuốn):"
+      - "&8Phân rã hoàn lại: &a+30 Cấp XP &7+ &c1 Mảnh Vỡ Cổ Đại"
+    pool:
+      - "dao_mach_quang"
+      - "luot_gio"
+      - "phi_thien"
+      - "kiem_y"
+      - "ao_choang_ra"
+      - "lien_kich"
+      - "gao_thet"
+      - "khoi_hoa"
+      - "thuan_di"
+      - "hap_tinh"
+      - "midas"
+      - "hoi_tho_rong"
+      - "khinh_cong"
+      - "can_khon"
+      - "hap_huyet"
+      - "ke_trom"
+      - "trong_truong"
+
+  huyen_thoai:
+    display_name: "&6&lGói Sách: Huyền Thoại"
+    icon: NETHER_STAR
+    slot: 13
+    cost_levels: 130
+    salvage_levels: 50
+    salvage_items:
+      - "NETHERITE_INGOT:1"
+    broadcast: true
+    lore:
+      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(6 cuốn):"
+      - "&8Phân rã hoàn lại: &a+50 Cấp XP &7+ &81 Thỏi Netherite"
+    pool:
+      - "dao_3x3"
+      - "nung_quang"
+      - "giap_gaia"
+      - "trau_bo"
+      - "phuong_hoang"
+      - "van_kiem"
+
+  truyen_thuyet:
+    display_name: "&c&lGói Sách: Truyền Thuyết"
+    icon: DRAGON_BREATH
+    slot: 14
+    cost_levels: 200
+    salvage_levels: 80
+    salvage_items:
+      - "NETHERITE_INGOT:2"
+    broadcast: true
+    lore:
+      - "&7Chắc chắn nhận 1 cuốn bộ &cNgũ Thánh Thú &7(5 cuốn):"
+      - "&8Phân rã hoàn lại: &a+80 Cấp XP &7+ &82 Thỏi Netherite"
+    pool:
+      - "thanh_long"
+      - "bach_ho"
+      - "chu_tuoc"
+      - "huyen_vu"
+      - "ky_lan"
+
+  vo_song:
+    display_name: "&4&lGói Sách: Vô Song"
+    icon: NETHERITE_SWORD
+    slot: 15
+    cost_levels: 300
+    salvage_levels: 120
+    salvage_items:
+      - "NETHER_STAR:1"
+    broadcast: true
+    lore:
+      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(3 cuốn):"
+      - "&8Phân rã hoàn lại: &a+120 Cấp XP &7+ &f1 Sao Nether"
+    pool:
+      - "kiem_than"
+      - "tram_hon"
+      - "diet_than"
+
+  thuong_co:
+    display_name: "&5&lGói Sách: Thượng Cổ"
+    icon: DRAGON_HEAD
+    slot: 16
+    cost_levels: 450
+    salvage_levels: 200
+    salvage_items:
+      - "NETHER_STAR:2"
+      - "NETHERITE_BLOCK:1"
+    broadcast: true
+    lore:
+      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(2 cuốn):"
+      - "&8Phân rã hoàn lại: &a+200 Cấp XP &7+ &f2 Sao Nether &7+ &81 Khối Netherite"
+    pool:
+      - "tu_thanh"
+      - "nguyen_phuong"
+
+  cam_ky:
+    display_name: "&4&lKho Tàng Tuyệt Học Cấm Kỵ"
+    icon: BEACON
+    slot: 20
+    cost_levels: 600
+    salvage_levels: 250
+    salvage_items:
+      - "NETHER_STAR:3"
+    broadcast: true
+    lore:
+      - "&7Triệu hồi 1 trong &44 Tuyệt Học Cấm Kỵ &7độc bản toàn server:"
+      - "&c• Vũ Điệu Nguyên Tử | Vạn Kiếm Triều Lai"
+      - "&c• Thích Nghi | Mất Kiểm Soát"
+    pool:
+      - "vu_dieu_nguyen_tu"
+      - "van_kiem_trieu_lai"
+      - "thich_nghi"
+      - "mat_kiem_soat"
+
+# ==============================================================================
+# DANH SÁCH 84 PHÙ PHÉP (80 PHÙ PHÉP GỐC + 4 CẤM KỴ)
+# ==============================================================================
 enchants:
-  # =========================================================================
-  # 4 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN TOÀN SERVER)
-  # =========================================================================
+  # -------------------- 0. 4 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
   vu_dieu_nguyen_tu:
     display_name: "Vũ Điệu Nguyên Tử"
     target: FISHING_ROD
-    description: "Chuột trái cần câu triệu hồi 65 quả TNT trong bán kính 70 block rơi từ trên trời xuống phá hủy địa hình và nổ cùng lúc"
+    description: "[Cấm Kỵ] Chuột trái cần câu thả 68 quả TNT trong bán kính 70 block rơi từ trên trời nổ cùng lúc (không lửa)"
     trigger: INTERACT
     chance: 1.0
     cooldown: 30
@@ -13,12 +239,12 @@ enchants:
     active_skill: true
     forbidden: true
     actions:
-      - "ATOMIC_DANCE:70.0:65"
+      - "ATOMIC_DANCE:70.0:68"
 
   van_kiem_trieu_lai:
     display_name: "Vạn Kiếm Triều Lai"
     target: SWORD
-    description: "Chuột phải triệu hồi 100 thanh kiếm tốc độ cao bay nối đuôi nhau truy đuổi và xuyên thủng mục tiêu"
+    description: "[Cấm Kỵ] Chuột phải triệu hồi 100 thanh kiếm tốc độ cao bay nối đuôi nhau truy đuổi mục tiêu"
     trigger: INTERACT
     chance: 1.0
     cooldown: 25
@@ -31,7 +257,7 @@ enchants:
   thich_nghi:
     display_name: "Thích Nghi"
     target: ARMOR
-    description: "Xoay bánh xe thích nghi mỗi khi chịu đòn, giảm dần sát thương từ cùng một nguồn tấn công lên tới 90%"
+    description: "[Cấm Kỵ] Xoay bánh xe thích nghi mỗi khi chịu đòn, giảm dần sát thương từ cùng một nguồn lên tới 90%"
     trigger: DEFEND
     chance: 1.0
     cooldown: 0
@@ -43,7 +269,7 @@ enchants:
   mat_kiem_soat:
     display_name: "Mất Kiểm Soát"
     target: HELMET_CHESTPLATE
-    description: "Ngồi + Chuột phải hóa điên trong 8 giây, đẩy lùi kẻ địch xung quanh và bộc phát toàn bộ kỹ năng chủ động"
+    description: "[Cấm Kỵ] Ngồi + Chuột phải hóa điên 8 giây, đẩy lùi và bộc phát toàn bộ kỹ năng chủ động"
     trigger: SNEAK_INTERACT
     chance: 1.0
     cooldown: 45
@@ -53,1239 +279,943 @@ enchants:
     actions:
       - "OUT_OF_CONTROL"
 
-  # =========================================================================
-  # BẬC THẦN THOẠI / THƯỢNG CỔ (12 PHÙ PHÉP)
-  # =========================================================================
-  thanh_long:
-    display_name: "Thanh Long"
+  # -------------------- 1. BẬC THƯỜNG (29 CUỐN) --------------------
+  hut_mau:
+    display_name: "Hút Máu"
     target: SWORD
-    description: "Giáng thiên lôi và gây thêm sát thương chuẩn khi chém trúng mục tiêu"
+    description: "Tỉ lệ hồi máu khi chém trúng mục tiêu (tăng theo cấp)"
     trigger: ATTACK
     chance: 0.30
-    cooldown: 4
-    max_level: 3
-    active_skill: false
+    cooldown: 0
+    max_level: 5
     actions:
-      - "LIGHTNING"
-      - "TRUE_DAMAGE:4.0"
+      - "HEAL:2.0"
+      - "PARTICLE:HEART:4"
 
-  bach_ho:
-    display_name: "Bạch Hổ"
-    target: AXE_MACE
-    description: "Bộc phát sát thương chí mạng và hất tung kẻ địch lên không trung"
-    trigger: ATTACK
-    chance: 0.28
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "BONUS_DAMAGE:5.0"
-      - "LAUNCH:1.1"
-
-  chu_tuoc:
-    display_name: "Chu Tước"
-    target: BOW
-    description: "Bắn ra mưa tên rực lửa thiêu đốt mọi mục tiêu trúng đòn"
-    trigger: SHOOT
-    chance: 0.35
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "MULTI_ARROW:3"
-      - "IGNITE:5"
-
-  huyen_vu:
-    display_name: "Huyền Vũ"
-    target: CHESTPLATE
-    description: "Tạo lớp giáp hộ thể giảm mạnh sát thương và hồi phục sinh lực khi bị đánh"
-    trigger: DEFEND
-    chance: 0.30
-    cooldown: 6
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:resistance:1:5"
-      - "LIFESTEAL:3.0"
-
-  diet_than:
-    display_name: "Diệt Thần"
-    target: AXE_MACE
-    description: "Đòn đánh mang sức mạnh hủy diệt gây sát thương chuẩn xuyên qua mọi lớp giáp"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 5
-    max_level: 3
-    active_skill: false
-    actions:
-      - "TRUE_DAMAGE:6.0"
-
-  tram_hon:
-    display_name: "Trảm Hồn"
-    target: AXE_MACE
-    description: "Chém thẳng vào linh hồn khiến kẻ địch suy yếu, mù lòa và mất máu chuẩn"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 5
-    max_level: 3
-    active_skill: false
-    actions:
-      - "TRUE_DAMAGE:4.5"
-      - "POTION_TARGET:wither:1:4"
-
-  bat_tu_than_the:
-    display_name: "Bất Tử Thân Thể"
-    target: CHESTPLATE
-    description: "Chặn đứng đòn kết liễu chí mạng và hồi sinh ngay lập tức với 50% máu"
-    trigger: FATAL_DAMAGE
-    chance: 1.0
-    cooldown: 120
-    max_level: 1
-    active_skill: false
-    actions:
-      - "REVIVE:0.5"
-
-  thien_loi:
-    display_name: "Thiên Lôi"
-    target: TRIDENT
-    description: "Triệu hồi sấm sét liên hoàn giáng xuống mục tiêu khi tấn công"
-    trigger: ATTACK
-    chance: 0.35
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LIGHTNING"
-      - "BONUS_DAMAGE:3.5"
-
-  hai_than:
-    display_name: "Hải Thần"
-    target: TRIDENT
-    description: "Gia tăng tốc độ bơi lội và hồi phục sinh lực liên tục dưới nước"
+  mat_than:
+    display_name: "Mắt Thần Đêm"
+    target: HELMET
+    description: "Nhìn rõ trong bóng tối vĩnh viễn khi đội mũ"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
-    max_level: 3
-    active_skill: false
+    max_level: 1
     actions:
-      - "POTION_SELF:dolphins_grace:1:4"
-      - "POTION_SELF:regeneration:0:4"
+      - "POTION_SELF:night_vision:1:300"
 
-  ho_menh_than:
-    display_name: "Hộ Mệnh Thần"
-    target: SHIELD
-    description: "Tạo lớp tim hấp thụ và hồi máu mỗi khi đỡ đòn bằng khiên"
-    trigger: DEFEND
-    chance: 0.40
-    cooldown: 8
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:absorption:1:8"
-      - "LIFESTEAL:2.0"
-
-  than_ho_thuan:
-    display_name: "Thần Hộ Thuẫn"
-    target: SHIELD
-    description: "Chặn đứng đòn tấn công và phản ngược lại phần lớn sát thương cho kẻ địch"
-    trigger: DEFEND
-    chance: 0.35
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "DIVINE_PARRY:0.7"
-
-  thanh_quang_ho_thuan:
-    display_name: "Thánh Quang Hộ Thuẫn"
+  gai_doc:
+    display_name: "Giáp Gai Độc"
     target: ARMOR
-    description: "Ngồi + Chuột phải thanh tẩy hiệu ứng xấu, hồi máu và nhận tim hấp thụ"
-    trigger: SNEAK_INTERACT
-    chance: 1.0
-    cooldown: 20
-    max_level: 3
-    active_skill: true
-    actions:
-      - "HOLY_SHIELD:6.0:1:8"
-
-  # =========================================================================
-  # BẬC TRUYỀN THUYẾT — KỸ NĂNG CHỦ ĐỘNG & KHỐNG CHẾ (16 PHÙ PHÉP)
-  # =========================================================================
-  bat_dong:
-    display_name: "Bất Động"
-    target: SWORD
-    description: "Khống chế mục tiêu đứng im tại chỗ không thể di chuyển hay đánh trả trong chốc lát"
-    trigger: ATTACK
-    chance: 0.20
-    cooldown: 8
-    max_level: 3
-    active_skill: false
-    actions:
-      - "IMMOBILIZE_DISARM:40"
-
-  song_gam:
-    display_name: "Sóng Gầm"
-    target: WEAPON
-    description: "Ngồi + Chuột phải phát ra sóng âm đẩy lùi và làm suy yếu kẻ địch diện rộng"
-    trigger: SNEAK_INTERACT
-    chance: 1.0
-    cooldown: 15
-    max_level: 3
-    active_skill: true
-    actions:
-      - "ROAR_WAVE:8.0:5"
-
-  lanh_dia_doc:
-    display_name: "Lãnh Địa Độc"
-    target: SWORD_AXE
-    description: "Chuột phải tạo vùng chướng khí gây độc, mù lòa và rút máu liên tục"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 18
-    max_level: 3
-    active_skill: true
-    actions:
-      - "POISON_DOMAIN:7.0:6"
-
-  dich_chuyen_tuc_thoi:
-    display_name: "Dịch Chuyển Tức Thời"
-    target: SWORD
-    description: "Ngồi + Chuột phải lướt tức thời tới vị trí đang ngắm nhìn"
-    trigger: SNEAK_INTERACT
-    chance: 1.0
-    cooldown: 10
-    max_level: 3
-    active_skill: true
-    actions:
-      - "BLINK:8.0"
-
-  am_sat:
-    display_name: "Ám Sát"
-    target: SWORD
-    description: "Ngồi + Chuột phải dịch chuyển ra sau lưng mục tiêu trong tầm ngắm"
-    trigger: SNEAK_INTERACT
-    chance: 1.0
-    cooldown: 12
-    max_level: 2
-    active_skill: true
-    actions:
-      - "TELEPORT_BEHIND"
-
-  hap_tinh:
-    display_name: "Hấp Tinh"
-    target: WEAPON
-    description: "Chuột phải kéo mạnh mục tiêu trong tầm ngắm về phía trước mặt bạn"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 10
-    max_level: 3
-    active_skill: true
-    actions:
-      - "PULL:1.5"
-
-  xung_kich:
-    display_name: "Xung Kích"
-    target: WEAPON
-    description: "Chuột phải hất văng mục tiêu trước mặt ra xa"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 10
-    max_level: 3
-    active_skill: true
-    actions:
-      - "KNOCKBACK:1.8"
-
-  hat_tung:
-    display_name: "Hất Tung"
-    target: WEAPON
-    description: "Đòn đánh có tỉ lệ hất văng kẻ địch lên trời"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LAUNCH:1.2"
-
-  mua_ten:
-    display_name: "Mưa Tên"
-    target: BOW
-    description: "Bắn thêm nhiều mũi tên tỏa ra theo hình quạt mỗi lần kéo cung"
-    trigger: SHOOT
-    chance: 0.40
+    description: "Tỉ lệ đầu độc và làm chậm kẻ tấn công bạn (tăng theo cấp)"
+    trigger: DEFEND
+    chance: 0.30
     cooldown: 2
-    max_level: 3
-    active_skill: false
+    max_level: 5
     actions:
-      - "MULTI_ARROW:3"
+      - "POTION_TARGET:poison:2:60"
+      - "POTION_TARGET:slowness:1:60"
 
-  hoa_nguc:
-    display_name: "Hỏa Ngục"
-    target: BOW
-    description: "Mũi tên phát nổ dữ dội khi chạm trúng mục tiêu"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "EXPLOSION:2.2"
-
-  bang_gia_vinh_cuu:
-    display_name: "Băng Giá Vĩnh Cửu"
-    target: WEAPON_BOW
-    description: "Đóng băng kẻ địch khiến chúng tê cóng và di chuyển cực chậm"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "FREEZE:4"
-
-  thien_thach:
-    display_name: "Thiên Thạch"
-    target: AXE_MACE
-    description: "Chuột phải giáng sấm sét và vụ nổ xuống kẻ địch đang ngắm"
-    trigger: INTERACT
+  chuc_phuc:
+    display_name: "Chúc Phúc"
+    target: ARMOR
+    description: "Tự động hồi máu mỗi 3 giây khi mặc (tăng lượng hồi theo cấp)"
+    trigger: PASSIVE
     chance: 1.0
-    cooldown: 16
-    max_level: 3
-    active_skill: true
+    cooldown: 3
+    max_level: 5
     actions:
-      - "LIGHTNING"
-      - "EXPLOSION:2.5"
-
-  cuong_phong:
-    display_name: "Cuồng Phong"
-    target: SWORD_AXE
-    description: "Chuột phải tạo lốc xoáy đẩy lùi toàn bộ kẻ địch xung quanh"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 14
-    max_level: 3
-    active_skill: true
-    actions:
-      - "ROAR_WAVE:7.0:4"
-
-  anh_sang_phan_xet:
-    display_name: "Ánh Sáng Phán Xét"
-    target: SWORD
-    description: "Chuột phải triệu hồi cột sét phán xét gây sát thương chuẩn lên mục tiêu"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 15
-    max_level: 3
-    active_skill: true
-    actions:
-      - "LIGHTNING"
-      - "TRUE_DAMAGE:5.0"
+      - "HEAL:1.0"
 
   troi_chan:
     display_name: "Trói Chân"
-    target: BOW
-    description: "Mũi tên ghim chặt mục tiêu tại chỗ trong thời gian ngắn"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 7
-    max_level: 2
-    active_skill: false
-    actions:
-      - "IMMOBILIZE:35"
-
-  song_than:
-    display_name: "Sóng Thần"
-    target: TRIDENT
-    description: "Chuột phải đẩy văng kẻ địch và nhận tốc độ lướt nước"
-    trigger: INTERACT
-    chance: 1.0
-    cooldown: 12
-    max_level: 3
-    active_skill: true
-    actions:
-      - "KNOCKBACK:2.0"
-      - "POTION_SELF:dolphins_grace:1:6"
-
-  # =========================================================================
-  # BẬC SỬ THI — VŨ KHÍ & CÔNG CỤ CAO CẤP (14 PHÙ PHÉP)
-  # =========================================================================
-  khat_mau:
-    display_name: "Khát Máu"
-    target: SWORD_AXE
-    description: "Gây thêm sát thương kết liễu lên mục tiêu dưới 50% máu và tăng tốc độ bản thân"
-    trigger: ATTACK
-    chance: 0.45
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "EXECUTE_DAMAGE:0.5:5.0"
-
-  cuong_no:
-    display_name: "Cuồng Nộ"
     target: WEAPON
-    description: "Khi máu giảm xuống dưới 35%, kích hoạt trạng thái cuồng nộ tăng mạnh sức mạnh"
-    trigger: DEFEND
-    chance: 0.60
-    cooldown: 12
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LOW_HP_BERSERK:0.35:1:6"
-
-  xuyen_giap:
-    display_name: "Xuyên Giáp"
-    target: SWORD_AXE
-    description: "Đòn đánh xuyên qua phòng ngự gây sát thương chuẩn trực tiếp"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 3
-    max_level: 4
-    active_skill: false
-    actions:
-      - "TRUE_DAMAGE:2.5"
-
-  cuong_bao:
-    display_name: "Cuồng Bạo"
-    target: AXE_MACE
-    description: "Đập nát đội hình địch với sát thương cộng thêm và lực đẩy mạnh"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "BONUS_DAMAGE:3.5"
-      - "KNOCKBACK:1.4"
-
-  pha_giap:
-    display_name: "Phá Giáp"
-    target: AXE_MACE
-    description: "Nghiền nát giáp trụ đối phương bằng sát thương xuyên thấu"
+    description: "Tỉ lệ làm chậm cực mạnh kẻ địch trong 2.5 giây"
     trigger: ATTACK
     chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
+    cooldown: 2
+    max_level: 5
     actions:
-      - "TRUE_DAMAGE:3.0"
+      - "POTION_TARGET:slowness:4:50"
 
-  doat_menh:
-    display_name: "Đoạt Mệnh"
-    target: SWORD
-    description: "Hồi phục sinh lực và tăng tốc độ chạy ngay khi hạ gục kẻ địch"
-    trigger: KILL
-    chance: 1.0
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LIFESTEAL:3.0"
-      - "POTION_SELF:speed:1:4"
-
-  chien_than:
-    display_name: "Chiến Thần"
-    target: WEAPON
-    description: "Nhận hiệu ứng Sức Mạnh mỗi khi tiêu diệt một mục tiêu"
-    trigger: KILL
-    chance: 1.0
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:strength:0:5"
-
-  loi_kiem:
-    display_name: "Lôi Kiếm"
-    target: SWORD
-    description: "Đòn chém có tỉ lệ triệu hồi tia sét đánh trúng kẻ địch"
-    trigger: ATTACK
-    chance: 0.22
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LIGHTNING"
-
-  no_kiem:
-    display_name: "Nổ Kiếm"
-    target: SWORD
-    description: "Tạo vụ nổ năng lượng nhỏ tại vị trí kẻ địch trúng đòn"
-    trigger: ATTACK
-    chance: 0.20
-    cooldown: 5
-    max_level: 3
-    active_skill: false
-    actions:
-      - "EXPLOSION:1.6"
-
-  ten_set:
-    display_name: "Tên Sét"
-    target: BOW
-    description: "Mũi tên mang điện tích gọi sét giáng xuống mục tiêu"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 4
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LIGHTNING"
-
-  xuyen_thau:
-    display_name: "Xuyên Thấu"
-    target: BOW
-    description: "Mũi tên xuyên giáp gây sát thương chuẩn lên mục tiêu"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "TRUE_DAMAGE:3.0"
-
-  loi_dinh:
-    display_name: "Lôi Đinh"
-    target: TRIDENT
-    description: "Phóng hoặc đâm đinh ba có tỉ lệ gọi sấm sét"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "LIGHTNING"
-
-  pha_khoi:
-    display_name: "Phá Khối"
-    target: PICKAXE
-    description: "Đào cùng lúc vùng đá và quặng 3x3 xung quanh khối bị phá"
-    trigger: MINE
+  lien_ket:
+    display_name: "Liên Kết"
+    target: ALL
+    description: "Khóa linh hồn: không thể vứt, cất rương, mất khi chết hay bị trộm"
+    trigger: PASSIVE
     chance: 1.0
     cooldown: 0
     max_level: 1
-    active_skill: false
     actions:
-      - "AREA_MINE"
+      - "SOULBOUND"
 
   don_tho:
     display_name: "Độn Thổ"
     target: PICKAXE_SHOVEL
-    description: "Đào mở rộng 3x3 cực nhanh qua các lớp đất đá"
-    trigger: MINE
+    description: "[Kỹ năng] Giữ Shift + Chuột Phải vào vách đá/đất để khoan hầm 1x2"
+    trigger: SNEAK_INTERACT
     chance: 1.0
-    cooldown: 0
-    max_level: 1
-    active_skill: false
-    actions:
-      - "AREA_MINE"
-
-  # =========================================================================
-  # BẬC SIÊU HIẾM (14 PHÙ PHÉP)
-  # =========================================================================
-  hut_mau:
-    display_name: "Hút Máu"
-    target: SWORD_AXE
-    description: "Hấp thụ sinh lực của kẻ địch để hồi máu cho bản thân khi tấn công"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 2
-    max_level: 4
-    active_skill: false
-    actions:
-      - "LIFESTEAL:1.5"
-
-  sac_ben_toi_thuong:
-    display_name: "Sắc Bén Tối Thượng"
-    target: SWORD_AXE
-    description: "Gia tăng đáng kể sát thương vật lý trên mỗi nhát chém"
-    trigger: ATTACK
-    chance: 0.40
-    cooldown: 1
-    max_level: 5
-    active_skill: false
-    actions:
-      - "BONUS_DAMAGE:2.0"
-
-  kho_heo_hoa:
-    display_name: "Khô Héo Hóa"
-    target: WEAPON_BOW
-    description: "Nhiễm hiệu ứng Khô Héo rút máu mục tiêu theo thời gian"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_TARGET:wither:0:4"
-
-  midas:
-    display_name: "Midas"
-    target: SWORD_PICKAXE
-    description: "Nhận thêm lượng lớn kinh nghiệm khi hạ gục mục tiêu"
-    trigger: KILL
-    chance: 0.60
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "XP_BOOST:15"
-
-  lien_tram:
-    display_name: "Liên Trảm"
-    target: SWORD
-    description: "Tăng tốc độ vung kiếm liên tục trong giao tranh"
-    trigger: ATTACK
-    chance: 0.35
-    cooldown: 2
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:haste:1:3"
-
-  phan_don:
-    display_name: "Phản Đòn"
-    target: SWORD_AXE
-    description: "Phản trả sát thương ngược lại kẻ vừa tấn công bạn"
-    trigger: DEFEND
-    chance: 0.25
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "BONUS_DAMAGE:2.5"
-
-  ten_bang:
-    display_name: "Tên Băng"
-    target: BOW
-    description: "Đóng băng mục tiêu trúng tên khiến chúng bị làm chậm"
-    trigger: ATTACK
-    chance: 0.35
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "FREEZE:3"
-
-  ten_no:
-    display_name: "Tên Nổ"
-    target: BOW
-    description: "Tạo vụ nổ nhỏ gây sát thương lan khi tên trúng đích"
-    trigger: ATTACK
-    chance: 0.25
-    cooldown: 4
-    max_level: 2
-    active_skill: false
-    actions:
-      - "EXPLOSION:1.5"
-
-  sinh_luc_doi_dao:
-    display_name: "Sinh Lực Dồi Dào"
-    target: CHESTPLATE
-    description: "Gia tăng giới hạn máu tối đa khi mặc áo giáp"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:health_boost:0:5"
-
-  hoi_phuc_tu_nhien:
-    display_name: "Hồi Phục Tự Nhiên"
-    target: CHESTPLATE
-    description: "Tự động hồi máu từ từ theo thời gian"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 2
-    active_skill: false
-    actions:
-      - "POTION_SELF:regeneration:0:5"
-
-  da_sat:
-    display_name: "Da Sắt"
-    target: ARMOR
-    description: "Tăng khả năng chống chịu mọi loại sát thương"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 2
-    active_skill: false
-    actions:
-      - "POTION_SELF:resistance:0:5"
-
-  khang_hoa:
-    display_name: "Kháng Hỏa"
-    target: ARMOR
-    description: "Miễn nhiễm hoàn toàn với lửa và dung nham"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 1
-    active_skill: false
-    actions:
-      - "POTION_SELF:fire_resistance:0:5"
-
-  giap_gai_doc:
-    display_name: "Giáp Gai Độc"
-    target: ARMOR
-    description: "Gây nhiễm độc cho kẻ địch dám tấn công vào giáp của bạn"
-    trigger: DEFEND
-    chance: 0.25
     cooldown: 4
     max_level: 3
-    active_skill: false
+    active_skill: true
     actions:
-      - "POTION_TARGET:poison:0:4"
-
-  no_luc_sinh_ton:
-    display_name: "Nỗ Lực Sinh Tồn"
-    target: LEGGINGS
-    description: "Nhận thêm lớp tim vàng hấp thụ khi bị tấn công"
-    trigger: DEFEND
-    chance: 0.25
-    cooldown: 10
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:absorption:0:6"
-
-  # =========================================================================
-  # BẬC HIẾM (12 PHÙ PHÉP)
-  # =========================================================================
-  tu_sua:
-    display_name: "Tự Sửa"
-    target: ALL
-    description: "Tự động phục hồi độ bền của trang bị theo thời gian"
-    trigger: PASSIVE
-    chance: 0.50
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "REPAIR:4"
-
-  ben_bi_tuyet_doi:
-    display_name: "Bền Bỉ Tuyệt Đối"
-    target: ALL
-    description: "Phục hồi độ bền mỗi khi đào khối hoặc sử dụng công cụ"
-    trigger: MINE
-    chance: 0.40
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "REPAIR:3"
-
-  hoa_diem:
-    display_name: "Hỏa Diễm"
-    target: WEAPON_BOW
-    description: "Thiêu đốt mục tiêu trong vài giây khi trúng đòn"
-    trigger: ATTACK
-    chance: 0.35
-    cooldown: 2
-    max_level: 3
-    active_skill: false
-    actions:
-      - "IGNITE:4"
-
-  doc_to:
-    display_name: "Độc Tố"
-    target: SWORD_AXE
-    description: "Tẩm độc lên vũ khí khiến kẻ địch trúng độc"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_TARGET:poison:0:4"
-
-  suy_nhuoc:
-    display_name: "Suy Nhược"
-    target: WEAPON
-    description: "Làm giảm sức tấn công của kẻ địch trúng đòn"
-    trigger: ATTACK
-    chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_TARGET:weakness:0:4"
-
-  mu_loa:
-    display_name: "Mù Lòa"
-    target: SWORD
-    description: "Gây choáng váng và che khuất tầm nhìn của đối thủ"
-    trigger: ATTACK
-    chance: 0.22
-    cooldown: 5
-    max_level: 2
-    active_skill: false
-    actions:
-      - "POTION_TARGET:blindness:0:3"
-
-  ban_tia:
-    display_name: "Bắn Tỉa"
-    target: BOW
-    description: "Tăng tốc độ di chuyển để giữ khoảng cách sau khi bắn cung"
-    trigger: SHOOT
-    chance: 0.50
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:speed:0:4"
-
-  ten_doc:
-    display_name: "Tên Độc"
-    target: BOW
-    description: "Mũi tên tẩm độc gây sát thương duy trì lên mục tiêu"
-    trigger: ATTACK
-    chance: 0.35
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_TARGET:poison:0:4"
-
-  gai_nhon:
-    display_name: "Gai Nhọn"
-    target: CHESTPLATE
-    description: "Gây sát thương gai phản lại kẻ đánh cận chiến"
-    trigger: DEFEND
-    chance: 0.35
-    cooldown: 2
-    max_level: 3
-    active_skill: false
-    actions:
-      - "BONUS_DAMAGE:2.0"
-
-  khien_lua:
-    display_name: "Khiên Lửa"
-    target: SHIELD
-    description: "Thiêu đốt kẻ địch khi chúng đánh vào khiên của bạn"
-    trigger: DEFEND
-    chance: 0.40
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "IGNITE:4"
-
-  khien_bang:
-    display_name: "Khiên Băng"
-    target: SHIELD
-    description: "Đóng băng kẻ tấn công mỗi khi đỡ đòn bằng khiên"
-    trigger: DEFEND
-    chance: 0.40
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "FREEZE:3"
-
-  khien_phan_luc:
-    display_name: "Khiên Phản Lực"
-    target: SHIELD
-    description: "Đẩy bật kẻ địch lùi lại phía sau khi đỡ đòn"
-    trigger: DEFEND
-    chance: 0.45
-    cooldown: 3
-    max_level: 3
-    active_skill: false
-    actions:
-      - "KNOCKBACK:1.5"
-
-  # =========================================================================
-  # BẬC KHÔNG PHỔ BIẾN (10 PHÙ PHÉP)
-  # =========================================================================
-  buoc_chan_gio:
-    display_name: "Bước Chân Gió"
-    target: BOOTS
-    description: "Gia tăng tốc độ chạy liên tục khi mang giày"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:speed:0:5"
-
-  nhay_cao:
-    display_name: "Nhảy Cao"
-    target: BOOTS
-    description: "Cường hóa lực bật nhảy vượt qua địa hình cao"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:jump_boost:0:5"
-
-  nhe_nhu_long:
-    display_name: "Nhẹ Như Lông"
-    target: BOOTS
-    description: "Giảm tốc độ rơi giúp tiếp đất an toàn từ trên cao"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 1
-    active_skill: false
-    actions:
-      - "POTION_SELF:slow_falling:0:5"
+      - "TUNNEL_1X2:5"
 
   ca:
     display_name: "Cá"
     target: LEGGINGS_BOOTS
-    description: "Bơi lội nhanh nhẹn dưới nước như cá heo"
+    description: "Bơi siêu nhanh dưới nước nhưng lên cạn sẽ bị đi chậm nhẹ"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
-    max_level: 2
-    active_skill: false
+    max_level: 1
     actions:
-      - "POTION_SELF:dolphins_grace:0:5"
+      - "AQUA_CURSE"
 
-  loc_bien:
-    display_name: "Lộc Biển"
-    target: FISHING_ROD
-    description: "Tăng vận may mỗi khi giật cần câu cá thành công"
-    trigger: FISH_REEL
-    chance: 0.60
-    cooldown: 0
-    max_level: 3
-    active_skill: false
-    actions:
-      - "POTION_SELF:luck:0:10"
-
-  cau_ca_than_toc:
-    display_name: "Câu Cá Thần Tốc"
-    target: FISHING_ROD
-    description: "Nhận sự linh hoạt khi cầm cần câu trên tay"
-    trigger: PASSIVE
-    chance: 1.0
-    cooldown: 0
-    max_level: 2
-    active_skill: false
-    actions:
-      - "POTION_SELF:dolphins_grace:0:5"
-
-  tho_mo_may_man:
-    display_name: "Thợ Mỏ May Mắn"
+  hen_xui:
+    display_name: "Hên Xui"
     target: PICKAXE
-    description: "Nhận hiệu ứng May Mắn khi khai thác khoáng sản"
+    description: "Đào quặng: 6% ra nguyên Khối, 20% ra phôi nung, 44% thường, 30% mất trắng"
     trigger: MINE
-    chance: 0.30
-    cooldown: 5
-    max_level: 3
-    active_skill: false
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
     actions:
-      - "POTION_SELF:luck:0:8"
+      - "GAMBLE_ORE"
 
-  cham_chap:
-    display_name: "Chậm Chạp"
-    target: WEAPON
-    description: "Làm chậm tốc độ di chuyển của mục tiêu trúng đòn"
+  kiem_gay:
+    display_name: "Kiếm Gãy"
+    target: SWORD
+    description: "Sát thương nhảy loạn xạ ngẫu nhiên từ 1 đến 12 mỗi nhát chém"
     trigger: ATTACK
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "RANDOM_DAMAGE:1.0:12.0"
+
+  phan_boi:
+    display_name: "Phản Bội"
+    target: TRIDENT
+    description: "35% tỉ lệ tự làm bản thân mất 3 máu mỗi khi phóng đinh ba"
+    trigger: SHOOT
     chance: 0.35
-    cooldown: 2
-    max_level: 3
-    active_skill: false
+    cooldown: 0
+    max_level: 1
     actions:
-      - "POTION_TARGET:slowness:0:4"
+      - "SELF_DAMAGE:3.0"
+      - "ACTIONBAR:&c✖ Đinh ba phản chủ!"
 
-  thoi_rua:
-    display_name: "Thối Rữa"
-    target: WEAPON_TOOL
-    description: "Gây hiệu ứng đói lả làm tiêu hao thể lực của đối thủ"
+  do_fake:
+    display_name: "Đồ Fake"
+    target: ALL
+    description: "Hàng kém chất lượng: 20% trừ 25 độ bền và 2% vỡ vụn khi dùng"
     trigger: ATTACK
-    chance: 0.30
-    cooldown: 3
-    max_level: 3
-    active_skill: false
+    chance: 0.20
+    cooldown: 0
+    max_level: 1
     actions:
-      - "POTION_TARGET:hunger:1:5"
+      - "FAKE_DURABILITY"
+
+  gay_chan:
+    display_name: "Gãy Chân"
+    target: BOOTS
+    description: "Mỗi 5 giây ngẫu nhiên bị trẹo chân đi chậm hoặc chạy bạt mạng"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 5
+    max_level: 1
+    actions:
+      - "BROKEN_LEG"
+
+  mu_che_mat:
+    display_name: "Mũ Che Mắt"
+    target: HELMET
+    description: "Lời nguyền: Bị mù lòa tối thui khi đội mũ"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "POTION_SELF:blindness:1:100"
+
+  yeu_qua:
+    display_name: "Yếu Quá"
+    target: ALL
+    description: "Lời nguyền: Dính Yếu Đuối II và Đào Chậm II khi sử dụng"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "POTION_SELF:weakness:2:100"
+      - "POTION_SELF:mining_fatigue:2:100"
+
+  tu_huy:
+    display_name: "Tự Hủy"
+    target: ALL
+    description: "5% tỉ lệ món đồ tự phát nổ biến mất hoàn toàn khi giao tranh"
+    trigger: ATTACK
+    chance: 0.05
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "SELF_DESTRUCT"
+
+  pham_an:
+    display_name: "Phàm Ăn"
+    target: ALL
+    description: "Lời nguyền: Dính Đói Bụng III làm tụt thanh thức ăn cực nhanh"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "POTION_SELF:hunger:3:100"
 
   truot_tay:
     display_name: "Trượt Tay"
     target: WEAPON_TOOL
-    description: "Khiến đối thủ mệt mỏi và giảm tốc độ vung vũ khí"
+    description: "8% tỉ lệ làm rơi tuột vũ khí đang cầm xuống đất khi đánh"
     trigger: ATTACK
-    chance: 0.25
-    cooldown: 4
-    max_level: 3
-    active_skill: false
+    chance: 0.08
+    cooldown: 1
+    max_level: 1
     actions:
-      - "POTION_TARGET:mining_fatigue:0:4"
+      - "DROP_HAND"
 
-  # =========================================================================
-  # BẬC THƯỜNG (9 PHÙ PHÉP)
-  # =========================================================================
-  dao_nhanh:
-    display_name: "Đào Nhanh"
-    target: TOOL
-    description: "Tăng tốc độ đào khoáng sản và chặt gỗ khi cầm công cụ"
+  thu_loi:
+    display_name: "Cột Thu Lôi"
+    target: HELMET
+    description: "10% tỉ lệ tự gọi sét giáng thẳng vào đầu mình khi bị đánh"
+    trigger: DEFEND
+    chance: 0.10
+    cooldown: 2
+    max_level: 1
+    actions:
+      - "SELF_LIGHTNING"
+
+  nang_chi:
+    display_name: "Nặng Như Chì"
+    target: BOOTS
+    description: "Khóa lực nhảy khiến nhân vật không thể nhảy lên"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
-    max_level: 3
-    active_skill: false
+    max_level: 1
     actions:
-      - "POTION_SELF:haste:0:5"
+      - "POTION_SELF:jump_boost:251:100"
 
-  kinh_nghiem:
-    display_name: "Kinh Nghiệm"
-    target: TOOL
-    description: "Nhận thêm điểm kinh nghiệm mỗi khi khai thác khối"
-    trigger: MINE
-    chance: 0.35
-    cooldown: 0
-    max_level: 4
-    active_skill: false
-    actions:
-      - "XP_BOOST:4"
-
-  khai_khoang_tho:
-    display_name: "Khai Khoáng Thợ"
-    target: PICKAXE
-    description: "Nhận tầm nhìn ban đêm khi đào sâu dưới lòng đất"
-    trigger: MINE
+  mieng_rong:
+    display_name: "Miệng Rộng"
+    target: HELMET
+    description: "Hét tiếng Ghast và tự chat cầu cứu lên kênh thế giới khi bị đánh"
+    trigger: DEFEND
     chance: 0.50
     cooldown: 5
     max_level: 1
-    active_skill: false
     actions:
-      - "POTION_SELF:night_vision:0:15"
+      - "GHAST_SCREAM"
 
-  nong_dan_cham_chi:
-    display_name: "Nông Dân Chăm Chỉ"
-    target: HOE
-    description: "Nhận thêm điểm kinh nghiệm khi thu hoạch mùa màng"
+  say_xin:
+    display_name: "Say Xỉn"
+    target: HELMET
+    description: "Chóng mặt buồn nôn liên tục nhưng bù lại nhận Sức Mạnh"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "POTION_SELF:nausea:1:120"
+      - "POTION_SELF:strength:1:100"
+
+  tu_die:
+    display_name: "Tự Die"
+    target: ALL
+    description: "Lời nguyền đột tử: 1% tỉ lệ lăn ra chết ngay lập tức khi giao tranh"
+    trigger: ATTACK
+    chance: 0.01
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "INSTANT_DEATH"
+
+  xui_xeo:
+    display_name: "Xui Xẻo"
+    target: ALL
+    description: "20% tỉ lệ làm bốc hơi vật phẩm khi đào/đánh quái"
     trigger: MINE
-    chance: 0.50
+    chance: 1.0
     cooldown: 0
-    max_level: 3
-    active_skill: false
+    max_level: 1
     actions:
-      - "XP_BOOST:5"
+      - "VAPORIZE_DROP:0.20"
 
-  thu_hoach_nhanh:
-    display_name: "Thu Hoạch Nhanh"
+  het_gia:
+    display_name: "Hét Giá"
+    target: ARMOR
+    description: "Dân làng tự động tăng giá giao dịch lên gấp đôi khi bạn mặc đồ này"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "DOUBLE_TRADE"
+
+  nam_cham_quai:
+    display_name: "Nam Châm Quái"
+    target: ARMOR
+    description: "Mỗi 5 giây tự động hút toàn bộ quái vật trong 12 block lại gần"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 5
+    max_level: 1
+    actions:
+      - "PULL_MOBS:12.0"
+
+  thoi_rua:
+    display_name: "Thối Rữa"
+    target: WEAPON_TOOL
+    description: "25% tỉ lệ biến chiến lợi phẩm đào được thành Đất"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "ROT_DROP:0.25"
+
+  lac_duong:
+    display_name: "Lạc Đường"
+    target: BOOTS
+    description: "20% tỉ lệ dịch chuyển lung tung trong bán kính 8 block khi bị đánh"
+    trigger: DEFEND
+    chance: 0.20
+    cooldown: 2
+    max_level: 1
+    actions:
+      - "RANDOM_TP:8.0"
+
+  tu_thieu:
+    display_name: "Tự Thiêu"
+    target: CHESTPLATE
+    description: "Mỗi 6 giây có 25% tỉ lệ tự làm bản thân bốc cháy trong 3 giây"
+    trigger: PASSIVE
+    chance: 0.25
+    cooldown: 6
+    max_level: 1
+    actions:
+      - "SELF_IGNITE:60"
+
+  # -------------------- 2. BẬC HIẾM (18 CUỐN) --------------------
+  loi_dinh:
+    display_name: "Lôi Đình"
+    target: WEAPON
+    description: "Giáng sét gây sát thương chuẩn xuyên giáp (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 0.25
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "LIGHTNING_EFFECT"
+      - "TRUE_DAMAGE:4.0"
+
+  chem_lan:
+    display_name: "Chém Lan"
+    target: WEAPON
+    description: "Quét kiếm gây sát thương diện rộng xung quanh (tăng tầm & sát thương theo cấp)"
+    trigger: ATTACK
+    chance: 0.35
+    cooldown: 1
+    max_level: 5
+    actions:
+      - "CLEAVE:3.5:4.0"
+      - "PARTICLE:SWEEP_ATTACK:3"
+
+  cung_no:
+    display_name: "Tên Bùng Nổ"
+    target: BOW
+    description: "Tạo vụ nổ không phá địa hình khi bắn trúng (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 0.35
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "SAFE_EXPLODE:2.0:4.0"
+
+  tu_sua:
+    display_name: "Tự Sửa"
+    target: ALL
+    description: "Tự động hồi phục độ bền mỗi 2 giây khi cầm hoặc mặc (tăng theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "REPAIR:2"
+
+  giap_no:
+    display_name: "Giáp Nổ"
+    target: CHESTPLATE
+    description: "Phát nổ đẩy lùi và gây sát thương kẻ địch khi bị đánh (tăng theo cấp)"
+    trigger: DEFEND
+    chance: 0.25
+    cooldown: 5
+    max_level: 5
+    actions:
+      - "SAFE_EXPLODE:2.5:5.0"
+
+  giap_ao:
+    display_name: "Giáp Ảo"
+    target: ARMOR
+    description: "Nhận tim vàng bảo hộ trong 10 giây khi bị đánh (tăng cấp tim vàng theo cấp)"
+    trigger: DEFEND
+    chance: 0.20
+    cooldown: 15
+    max_level: 5
+    actions:
+      - "POTION_SELF:absorption:1:200"
+
+  sat_thu:
+    display_name: "Sát Thủ"
+    target: BOW
+    description: "Cộng thêm sát thương chuẩn cho mỗi mũi tên bắn trúng (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "TRUE_DAMAGE:4.0"
+
+  kiem_mu:
+    display_name: "Kiếm Mù"
+    target: SWORD
+    description: "Tỉ lệ khiến kẻ địch bị mù lòa trong 2.5 giây (tăng tỉ lệ theo cấp)"
+    trigger: ATTACK
+    chance: 0.25
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "POTION_TARGET:blindness:1:50"
+
+  phan_chan:
+    display_name: "Khiên Phản Chấn"
+    target: ARMOR
+    description: "Phản ngược sát thương vừa nhận vào kẻ tấn công (tăng tỉ lệ phản theo cấp)"
+    trigger: DEFEND
+    chance: 0.25
+    cooldown: 1
+    max_level: 5
+    actions:
+      - "REFLECT_DAMAGE:0.50"
+
+  bang_phong:
+    display_name: "Băng Phong Trảm"
+    target: SWORD
+    description: "Đóng băng kẻ địch và làm chậm tốc độ đánh (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "FREEZE:140"
+      - "POTION_TARGET:mining_fatigue:3:80"
+      - "PARTICLE:SNOWFLAKE:12"
+
+  thuy_than:
+    display_name: "Thủy Thần Hộ Thể"
+    target: LEGGINGS
+    description: "Nhận Bơi Nhanh, Thở Dưới Nước và Sức Mạnh khi chạm nước hoặc trời mưa"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "WATER_BUFF:dolphins_grace:1:80"
+      - "WATER_BUFF:water_breathing:1:80"
+      - "WATER_BUFF:strength:1:80"
+
+  mat_sang:
+    display_name: "Mắt Sáng"
+    target: HELMET
+    description: "Quét phát sáng viền quái vật & người chơi xung quanh (tăng tầm quét theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 3
+    max_level: 5
+    actions:
+      - "SCAN_GLOW:20.0:80"
+
+  chuot_chui:
+    display_name: "Chuột Chũi"
+    target: TOOL
+    description: "Nhận Đào Nhanh và Nhìn Đêm khi xuống dưới độ cao Y = 50 (tăng cấp Đào Nhanh)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "UNDERGROUND_BUFF:50:haste:3:80"
+      - "UNDERGROUND_BUFF:50:night_vision:1:260"
+
+  no_bung:
+    display_name: "No Bụng"
+    target: ARMOR
+    description: "Tự động hồi phục thanh thức ăn liên tục, không bao giờ đói"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 2
+    max_level: 1
+    actions:
+      - "FEED:2:2.0"
+
+  than_nong:
+    display_name: "Thần Nông"
     target: HOE
-    description: "Tăng tốc độ di chuyển trên đồng ruộng khi cầm cuốc"
+    description: "Thu hoạch nông sản trong vùng 3x3 và tự động gieo lại hạt giống"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "HARVEST_3X3"
+
+  kho_heo_hoa:
+    display_name: "Khô Héo Hóa"
+    target: WEAPON_BOW
+    description: "Gây hiệu ứng Héo Úa trong 4 giây lên mục tiêu (tăng cấp Héo Úa theo cấp)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "POTION_TARGET:wither:2:80"
+
+  ho_than:
+    display_name: "Hộ Thân"
+    target: ARMOR
+    description: "Tỉ lệ chặn đứng tên/cầu lửa và bật ngược đạn bay lại (tăng tỉ lệ theo cấp)"
+    trigger: DEFEND
+    chance: 0.35
+    cooldown: 1
+    max_level: 5
+    actions:
+      - "DEFLECT_PROJECTILE"
+
+  buoc_nhay:
+    display_name: "Bước Nhảy Không Gian"
+    target: BOOTS
+    description: "[Kỹ năng] Chuột phải để dịch chuyển tức thời qua khoảng trống phía trước"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 5
+    max_level: 3
+    active_skill: true
+    actions:
+      - "BLINK:10.0"
+
+  # -------------------- 3. BẬC SỬ THI (17 CUỐN) --------------------
+  dao_mach_quang:
+    display_name: "Thợ Mỏ Thần Tốc"
+    target: TOOL
+    description: "Đào cả mạch quặng hoặc chặt đổ cả thân cây (tăng giới hạn khối theo cấp)"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "VEIN_MINE:16"
+
+  luot_gio:
+    display_name: "Lướt Gió"
+    target: BOOTS
+    description: "[Kỹ năng] Bấm Shift khi mang giày để lướt vút về phía trước (hồi 3s)"
+    trigger: SNEAK
+    chance: 1.0
+    cooldown: 3
+    max_level: 3
+    active_skill: true
+    actions:
+      - "DASH:1.7"
+      - "SOUND:entity.breeze.jump"
+      - "PARTICLE:CLOUD:12"
+      - "ACTIONBAR:&b⚡ Lướt Gió!"
+
+  phi_thien:
+    display_name: "Phi Thiên Vô Cực"
+    target: BOOTS
+    description: "Nhận hiệu ứng Nhảy Cao vĩnh viễn khi mang giày (tăng độ cao theo cấp)"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
-    max_level: 2
-    active_skill: false
+    max_level: 5
     actions:
-      - "POTION_SELF:speed:0:5"
+      - "POTION_SELF:jump_boost:4:100"
 
-  anh_sang_ham_mo:
-    display_name: "Ánh Sáng Hầm Mỏ"
+  kiem_y:
+    display_name: "Kiếm Ý"
+    target: SWORD
+    description: "Nhận hiệu ứng Sức Mạnh khi cầm kiếm trên tay (tăng cấp Sức Mạnh theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "POTION_SELF:strength:2:100"
+
+  ao_choang_ra:
+    display_name: "Áo Choàng Thần Ra"
+    target: CHESTPLATE
+    description: "Tỏa vòng lửa thiêu đốt mọi mục tiêu lại gần (tăng bán kính & sát thương theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "FIRE_AURA:3.0:60:1.0"
+
+  lien_kich:
+    display_name: "Liên Kích"
+    target: BOW
+    description: "Tỉ lệ bắn bồi thêm mũi tên liên tiếp không tốn tên (tăng số tên theo cấp)"
+    trigger: SHOOT
+    chance: 0.35
+    cooldown: 2
+    max_level: 5
+    actions:
+      - "MULTI_SHOT:2"
+
+  gao_thet:
+    display_name: "Gào Thét"
     target: HELMET
-    description: "Nhìn rõ mọi ngóc ngách trong bóng tối khi đội mũ"
+    description: "Bắn tia Sóng Âm Warden gây sát thương xuyên giáp khi bị đánh (tăng theo cấp)"
+    trigger: DEFEND
+    chance: 0.20
+    cooldown: 5
+    max_level: 5
+    actions:
+      - "SONIC_BOOM:6.0"
+
+  khoi_hoa:
+    display_name: "Khối Hóa"
+    target: PICKAXE
+    description: "Tỉ lệ biến quặng đào được thành nguyên Khối tương ứng (tăng tỉ lệ theo cấp)"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "BLOCKIFY:0.15"
+
+  thuan_di:
+    display_name: "Thuấn Di"
+    target: SWORD
+    description: "[Kỹ năng] Chuột phải khi ngắm mục tiêu để dịch chuyển ra sau lưng"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 6
+    max_level: 3
+    active_skill: true
+    actions:
+      - "TELEPORT_BEHIND:8.0"
+
+  hap_tinh:
+    display_name: "Hấp Tinh Đại Pháp"
+    target: WEAPON
+    description: "Hút trực tiếp điểm XP của đối thủ sang cho bản thân (tăng XP hút theo cấp)"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 1
+    max_level: 5
+    actions:
+      - "STEAL_XP:15"
+
+  midas:
+    display_name: "Bàn Tay Midas"
+    target: SWORD_PICKAXE
+    description: "Tỉ lệ biến vật phẩm rơi ra thành Thỏi Vàng hoặc Táo Vàng (tăng theo cấp)"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "MIDAS_TOUCH"
+
+  hoi_tho_rong:
+    display_name: "Hơi Thở Rồng"
+    target: SWORD
+    description: "[Kỹ năng] Chuột phải phun vùng khí Hơi Thở Rồng tại điểm ngắm"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 6
+    max_level: 3
+    active_skill: true
+    actions:
+      - "DRAGON_BREATH:80"
+
+  khinh_cong:
+    display_name: "Khinh Công Thảo Thượng Phi"
+    target: BOOTS
+    description: "Tăng tốc độ chạy (theo cấp) và miễn nhiễm hoàn toàn sát thương rơi"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
-    max_level: 1
-    active_skill: false
+    max_level: 5
     actions:
-      - "POTION_SELF:night_vision:0:15"
+      - "NO_FALL_DAMAGE"
+      - "POTION_SELF:speed:1:100"
 
-  tho_duoi_nuoc:
-    display_name: "Thở Dưới Nước"
-    target: HELMET
-    description: "Cung cấp dưỡng khí giúp thở vô hạn dưới đáy biển"
-    trigger: PASSIVE
+  can_khon:
+    display_name: "Càn Khôn Đảo Ngược"
+    target: ARMOR
+    description: "Tỉ lệ hoán đổi vị trí với kẻ tấn công và làm mù đối thủ (tăng tỉ lệ theo cấp)"
+    trigger: DEFEND
+    chance: 0.20
+    cooldown: 6
+    max_level: 5
+    actions:
+      - "SWAP_POS"
+
+  hap_huyet:
+    display_name: "Hấp Huyết Ma Công"
+    target: WEAPON
+    description: "Gây Héo Úa và chuyển hóa sát thương thành máu (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 1
+    max_level: 5
+    actions:
+      - "POTION_TARGET:wither:2:60"
+      - "LIFESTEAL:0.25"
+
+  ke_trom:
+    display_name: "Kẻ Trộm"
+    target: WEAPON
+    description: "Tỉ lệ móc túi cướp ngẫu nhiên 1 món đồ không khóa trong túi nạn nhân"
+    trigger: ATTACK
+    chance: 0.15
+    cooldown: 10
+    max_level: 5
+    actions:
+      - "STEAL_ITEM"
+
+  trong_truong:
+    display_name: "Trọng Trường"
+    target: BOW
+    description: "Tạo Hố Đen hút mọi mục tiêu xung quanh và rút máu (tăng bán kính & thời gian)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 6
+    max_level: 5
+    actions:
+      - "BLACK_HOLE:6.0:3"
+
+  # -------------------- 4. BẬC HUYỀN THOẠI (6 CUỐN) --------------------
+  dao_3x3:
+    display_name: "Đào Hầm 3x3"
+    target: TOOL
+    description: "Đào phá diện rộng 3x3 ô cùng lúc"
+    trigger: MINE
     chance: 1.0
     cooldown: 0
     max_level: 1
-    active_skill: false
     actions:
-      - "POTION_SELF:water_breathing:0:5"
+      - "MINE_3X3"
 
-  hao_quang_anh_sang:
-    display_name: "Hào Quang Ánh Sáng"
-    target: HELMET_CHESTPLATE
-    description: "Phát sáng rực rỡ giúp đồng đội dễ dàng nhận diện vị trí"
-    trigger: PASSIVE
+  nung_quang:
+    display_name: "Lò Nung Từ Trường"
+    target: PICKAXE
+    description: "Tự động nung chín quặng và hút thẳng vật phẩm vào túi đồ"
+    trigger: MINE
     chance: 1.0
     cooldown: 0
     max_level: 1
-    active_skill: false
     actions:
-      - "POTION_SELF:glowing:0:5"
+      - "AUTO_SMELT"
+      - "MAGNET"
+      - "EXP_BOOST:2"
 
-  can_thu_than_sau:
-    display_name: "Cần Thủ Thần Sầu"
-    target: FISHING_ROD
-    description: "Nhận thêm điểm kinh nghiệm mỗi khi câu được cá"
-    trigger: FISH_REEL
-    chance: 0.70
+  giap_gaia:
+    display_name: "Giáp Gaia"
+    target: ARMOR
+    description: "Nâng giới hạn máu tối đa thêm +4 đến +8 tim khi mặc (tăng theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "MAX_HEALTH:8.0"
+
+  trau_bo:
+    display_name: "Trâu Bò"
+    target: ARMOR
+    description: "Nhận hiệu ứng Kháng Cự giảm sát thương khi mặc (tăng cấp Kháng Cự theo cấp)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 5
+    actions:
+      - "POTION_SELF:resistance:3:100"
+
+  phuong_hoang:
+    display_name: "Phượng Hoàng Niết Bàn"
+    target: CHESTPLATE
+    description: "Khi nhận sát thương chí mạng: tái sinh 50% máu và nổ lửa đẩy lùi địch (hồi 3 phút)"
+    trigger: FATAL_DAMAGE
+    chance: 1.0
+    cooldown: 180
+    max_level: 1
+    actions:
+      - "REVIVE:0.50"
+      - "SAFE_EXPLODE:3.5:6.0"
+
+  van_kiem:
+    display_name: "Vạn Kiếm Quy Tông"
+    target: SWORD
+    description: "[Kỹ năng] Chuột phải phóng loạt phi kiếm xuyên giáp lao tới mục tiêu (tối đa Cấp III)"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 5
+    max_level: 3
+    active_skill: true
+    actions:
+      - "SWORD_BARRAGE:15:6.0"
+
+  # -------------------- 5. BẬC TRUYỀN THUYẾT - NGŨ THÁNH THÚ (5 CUỐN) --------------------
+  thanh_long:
+    display_name: "Thanh Long"
+    target: WEAPON
+    description: "[Kỹ năng] Đánh thường giáng sét + hồi máu; Chuột phải phóng Quả Cầu Sấm Sét (tối đa Cấp III)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 2
+    max_level: 3
+    active_skill: true
+    actions:
+      - "LIGHTNING_EFFECT"
+      - "TRUE_DAMAGE:4.0"
+      - "HEAL:2.0"
+      - "POTION_SELF:speed:2:60"
+      - "THANH_LONG_ORB"
+
+  bach_ho:
+    display_name: "Bạch Hổ"
+    target: WEAPON
+    description: "[Kỹ năng] Đánh thường lướt chém; Chuột phải phóng Phá Thiên Kiếm Khí xuyên thấu (tối đa Cấp III)"
+    trigger: ATTACK
+    chance: 1.0
     cooldown: 0
     max_level: 3
-    active_skill: false
+    active_skill: true
     actions:
-      - "XP_BOOST:8"
+      - "BACH_HO_DASH_CLEAVE"
 
-# =========================================================================
-# 8 BẬC QUAY SÁCH TRONG /CE -> QUAY SÁCH PHÙ PHÉP
-# =========================================================================
-gacha-tiers:
-  thuong:
-    display_name: "&f&lGói Sách Thường"
-    icon: BOOK
-    slot: 10
-    cost_levels: 10
-    broadcast: false
-    enchants:
-      - dao_nhanh
-      - kinh_nghiem
-      - khai_khoang_tho
-      - nong_dan_cham_chi
-      - thu_hoach_nhanh
-      - anh_sang_ham_mo
-      - tho_duoi_nuoc
-      - hao_quang_anh_sang
-      - can_thu_than_sau
+  chu_tuoc:
+    display_name: "Chu Tước"
+    target: BOW
+    description: "[Kỹ năng] Bắn tên nổ lửa; Chuột trái cầm cung phóng quạt cầu lửa Ghast không thể phản (tối đa Cấp III)"
+    trigger: ATTACK
+    chance: 0.30
+    cooldown: 2
+    max_level: 3
+    active_skill: true
+    actions:
+      - "SAFE_EXPLODE:3.5:5.0"
+      - "IGNITE:80"
+      - "HEAL:2.0"
+      - "CHU_TUOC_FIREBALLS:5"
 
-  khong_pho_bien:
-    display_name: "&a&lGói Sách Không Phổ Biến"
-    icon: WRITABLE_BOOK
-    slot: 11
-    cost_levels: 18
-    broadcast: false
-    enchants:
-      - buoc_chan_gio
-      - nhay_cao
-      - nhe_nhu_long
-      - ca
-      - loc_bien
-      - cau_ca_than_toc
-      - tho_mo_may_man
-      - cham_chap
-      - thoi_rua
-      - truot_tay
+  huyen_vu:
+    display_name: "Huyền Vũ"
+    target: ARMOR
+    description: "[Kỹ năng] Miễn nhiễm bất lợi + tăng 1 cấp buff; bấm Shift tạo Kết Giới Quy Giáp miễn nhiễm sát thương (tối đa Cấp III)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: true
+    actions:
+      - "CLEANSE"
+      - "BOOST_BUFFS"
 
-  hiem:
-    display_name: "&9&lGói Sách Hiếm"
-    icon: ENCHANTED_BOOK
-    slot: 12
-    cost_levels: 28
-    broadcast: false
-    enchants:
-      - tu_sua
-      - ben_bi_tuyet_doi
-      - hoa_diem
-      - doc_to
-      - suy_nhuoc
-      - mu_loa
-      - ban_tia
-      - ten_doc
-      - gai_nhon
-      - khien_lua
-      - khien_bang
-      - khien_phan_luc
+  ky_lan:
+    display_name: "Kỳ Lân"
+    target: ALL
+    description: "[Kỹ năng] Tăng tỉ lệ x2 rơi đồ & XP; bấm Shift giáng Thánh Quang hồi máu diện rộng (tối đa Cấp III)"
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: true
+    actions:
+      - "DOUBLE_DROP:0.20"
+      - "EXP_BOOST:3"
 
-  sieu_hiem:
-    display_name: "&3&lGói Sách Siêu Hiếm"
-    icon: EXPERIENCE_BOTTLE
-    slot: 13
-    cost_levels: 40
-    broadcast: false
-    enchants:
-      - hut_mau
-      - sac_ben_toi_thuong
-      - kho_heo_hoa
-      - midas
-      - lien_tram
-      - phan_don
-      - ten_bang
-      - ten_no
-      - sinh_luc_doi_dao
-      - hoi_phuc_tu_nhien
-      - da_sat
-      - khang_hoa
-      - giap_gai_doc
-      - no_luc_sinh_ton
+  # -------------------- 6. BẬC VÔ SONG (3 CUỐN) --------------------
+  kiem_than:
+    display_name: "Kiếm Thần"
+    target: SWORD
+    description: "Tăng tốc độ đánh III, Sức Mạnh II, Tốc Độ I, bất tử độ bền (cầm trên tay)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    actions:
+      - "UNBREAKABLE"
+      - "POTION_SELF:haste:3:100"
+      - "POTION_SELF:strength:2:100"
+      - "POTION_SELF:speed:1:100"
 
-  su_thi:
-    display_name: "&5&lGói Sách Sử Thi"
-    icon: AMETHYST_SHARD
-    slot: 14
-    cost_levels: 55
-    broadcast: false
-    enchants:
-      - khat_mau
-      - cuong_no
-      - xuyen_giap
-      - cuong_bao
-      - pha_giap
-      - doat_menh
-      - chien_than
-      - loi_kiem
-      - no_kiem
-      - ten_set
-      - xuyen_thau
-      - loi_dinh
-      - pha_khoi
-      - don_tho
+  tram_hon:
+    display_name: "Trảm Hồn"
+    target: AXE_MACE
+    description: "Đòn đánh kết liễu ngay lập tức mục tiêu khi máu tụt xuống dưới ngưỡng (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 10
+    max_level: 5
+    actions:
+      - "EXECUTE:0.15"
 
-  truyen_thuyet:
-    display_name: "&6&lGói Sách Truyền Thuyết"
-    icon: BLAZE_POWDER
-    slot: 15
-    cost_levels: 75
-    broadcast: true
-    enchants:
-      - bat_dong
-      - song_gam
-      - lanh_dia_doc
-      - dich_chuyen_tuc_thoi
-      - am_sat
-      - hap_tinh
-      - xung_kich
-      - hat_tung
-      - mua_ten
-      - hoa_nguc
-      - bang_gia_vinh_cuu
-      - thien_thach
-      - cuong_phong
-      - anh_sang_phan_xet
-      - troi_chan
-      - song_than
+  diet_than:
+    display_name: "Diệt Thần"
+    target: AXE_MACE
+    description: "Gây sát thương chuẩn, phá độ bền giáp và xóa sạch Kháng Cự / Tim Vàng (tăng theo cấp)"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 4
+    max_level: 5
+    actions:
+      - "TRUE_DAMAGE:6.0"
+      - "SHRED_ARMOR:15"
+      - "STRIP_BUFFS"
 
-  than_thoai:
-    display_name: "&d&lGói Sách Thần Thoại"
-    icon: DRAGON_BREATH
-    slot: 16
-    cost_levels: 100
-    broadcast: true
-    enchants:
-      - thanh_long
-      - bach_ho
-      - chu_tuoc
-      - huyen_vu
-      - diet_than
-      - tram_hon
-      - bat_tu_than_the
-      - thien_loi
-      - hai_than
-      - ho_menh_than
-      - than_ho_thuan
-      - thanh_quang_ho_thuan
+  # -------------------- 7. BẬC THƯỢNG CỔ (2 CUỐN) --------------------
+  tu_thanh:
+    display_name: "Tứ Thánh Hợp Nhất"
+    target: CHESTPLATE
+    description: "[Kỹ năng] Nội tại Tứ Thánh; bấm Shift khai mở Lãnh Địa Tứ Tượng oanh tạc kẻ địch xung quanh (tối đa Cấp III)"
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 2
+    max_level: 3
+    active_skill: true
+    actions:
+      - "CLEANSE"
+      - "POTION_SELF:strength:2:100"
+      - "POTION_SELF:resistance:2:100"
+      - "POTION_SELF:speed:2:100"
+      - "FIRE_AURA:3.0:60:2.0"
 
-  cam_ky:
-    display_name: "&4&lKho Tàng Tuyệt Học Cấm Kỵ"
-    icon: NETHER_STAR
-    slot: 4
-    cost_levels: 150
-    broadcast: true
-    enchants:
-      - vu_dieu_nguyen_tu
-      - van_kiem_trieu_lai
-      - thich_nghi
-      - mat_kiem_soat
+  nguyen_phuong:
+    display_name: "Nguyên Phượng"
+    target: CHESTPLATE
+    description: "Tái sinh 100% máu, nhận Sức Mạnh III + Kháng Lửa và phóng sóng lửa đẩy lùi mọi kẻ địch tới 10 block (hồi 4 phút)"
+    trigger: FATAL_DAMAGE
+    chance: 1.0
+    cooldown: 240
+    max_level: 1
+    actions:
+      - "REVIVE:1.0"
+      - "CLEANSE"
+      - "POTION_SELF:strength:3:200"
+      - "POTION_SELF:fire_resistance:1:200"
+      - "PHOENIX_SHOCKWAVE:10.0:12.0"
