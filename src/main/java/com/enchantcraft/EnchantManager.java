@@ -8,6 +8,7 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.ConfigurationSection;
@@ -21,16 +22,11 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
-import org.bukkit.event.player.PlayerFishEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerToggleSneakEvent;
-import org.bukkit.inventory.AnvilInventory;
-import org.bukkit.inventory.EntityEquipment;
-import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemFlag;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -52,14 +48,18 @@ public class EnchantManager implements Listener {
     private final Set<String> forbiddenIds = new HashSet<>(Set.of(
             "vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"
     ));
-    private final List<GachaTier> gachaTiers = new ArrayList<>();
+    private final Map<String, GachaTier> gachaTiers = new LinkedHashMap<>();
 
     private final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
     private final Set<UUID> miningGuard = new HashSet<>();
+    private final Map<UUID, List<ItemStack>> soulboundPending = new HashMap<>();
+    private final Map<UUID, Long> turtleInvulnUntil = new HashMap<>();
 
     private final NamespacedKey enchantsDataKey;
     private final NamespacedKey bookDataKey;
     private final NamespacedKey atomicTntKey;
+    private final NamespacedKey specialProjKey;
+    private final NamespacedKey gaiaHealthKey;
 
     private static final int MAX_ENCHANTS_PER_ITEM = 6;
     private static final String TITLE_GACHA = "§8§lKHO BÁU PHÙ PHÉP";
@@ -71,15 +71,18 @@ public class EnchantManager implements Listener {
         final int slot;
         final int costLevels;
         final boolean broadcast;
+        final List<String> lore;
         final List<String> pool;
 
-        GachaTier(String id, String displayName, Material icon, int slot, int costLevels, boolean broadcast, List<String> pool) {
+        GachaTier(String id, String displayName, Material icon, int slot, int costLevels,
+                  boolean broadcast, List<String> lore, List<String> pool) {
             this.id = id;
             this.displayName = displayName;
             this.icon = icon;
             this.slot = slot;
             this.costLevels = costLevels;
             this.broadcast = broadcast;
+            this.lore = lore;
             this.pool = pool;
         }
     }
@@ -89,6 +92,8 @@ public class EnchantManager implements Listener {
         this.enchantsDataKey = new NamespacedKey(plugin, "custom_enchants");
         this.bookDataKey = new NamespacedKey(plugin, "enchant_book_data");
         this.atomicTntKey = new NamespacedKey(plugin, "atomic_tnt_caster");
+        this.specialProjKey = new NamespacedKey(plugin, "special_proj_type");
+        this.gaiaHealthKey = new NamespacedKey(plugin, "gaia_max_health");
     }
 
     // =========================================================================
@@ -135,12 +140,14 @@ public class EnchantManager implements Listener {
                             chance, cooldown, maxLevel, activeSkill, actions
                     ));
                 } catch (Exception ex) {
-                    plugin.getLogger().warning("Loi khi doc phu phep '" + key + "' trong enchants.yml: " + ex.getMessage());
+                    plugin.getLogger().warning("Loi khi doc phu phep '" + key + "': " + ex.getMessage());
                 }
             }
         }
 
-        ConfigurationSection tiersSec = cfg.getConfigurationSection("gacha-tiers");
+        ConfigurationSection tiersSec = cfg.getConfigurationSection("random_tiers");
+        if (tiersSec == null) tiersSec = cfg.getConfigurationSection("gacha-tiers");
+
         if (tiersSec != null) {
             int defaultSlot = 10;
             for (String tierKey : tiersSec.getKeys(false)) {
@@ -150,45 +157,17 @@ public class EnchantManager implements Listener {
                 Material icon = Material.matchMaterial(t.getString("icon", "ENCHANTED_BOOK").toUpperCase());
                 if (icon == null) icon = Material.ENCHANTED_BOOK;
                 int slot = t.getInt("slot", defaultSlot);
-                int cost = t.getInt("cost_levels", 15);
+                int cost = t.getInt("cost_levels", 25);
                 boolean broadcast = t.getBoolean("broadcast", false);
-                List<String> pool = new ArrayList<>();
-                for (String rawId : t.getStringList("enchants")) {
-                    pool.add(rawId.toLowerCase());
-                }
-                gachaTiers.add(new GachaTier(tierKey, name, icon, slot, cost, broadcast, pool));
-                defaultSlot += 2;
+                List<String> lore = t.getStringList("lore");
+                List<String> pool = t.getStringList("pool");
+                if (pool.isEmpty()) pool = t.getStringList("enchants");
+
+                gachaTiers.put(tierKey.toLowerCase(), new GachaTier(
+                        tierKey.toLowerCase(), name, icon, slot, cost, broadcast, lore, pool
+                ));
+                defaultSlot++;
             }
-        }
-
-        if (gachaTiers.isEmpty()) {
-            buildFallbackGachaTiers();
-        }
-    }
-
-    private void buildFallbackGachaTiers() {
-        List<String> normalPool = new ArrayList<>();
-        List<String> rarePool = new ArrayList<>();
-        List<String> forbiddenPool = new ArrayList<>();
-
-        for (CustomEnchant ce : enchants.values()) {
-            if (isForbiddenEnchant(ce.getId())) {
-                forbiddenPool.add(ce.getId());
-            } else if (ce.getMaxLevel() <= 2 || ce.isActiveSkill()) {
-                rarePool.add(ce.getId());
-            } else {
-                normalPool.add(ce.getId());
-            }
-        }
-
-        if (!normalPool.isEmpty()) {
-            gachaTiers.add(new GachaTier("common", "&f&lSách Phù Phép Thường", Material.BOOK, 11, 15, false, normalPool));
-        }
-        if (!rarePool.isEmpty()) {
-            gachaTiers.add(new GachaTier("epic", "&d&lSách Phù Phép Truyền Thuyết", Material.ENCHANTED_BOOK, 13, 35, true, rarePool));
-        }
-        if (!forbiddenPool.isEmpty()) {
-            gachaTiers.add(new GachaTier("forbidden", "&4&lKho Tàng Tuyệt Học Cấm Kỵ", Material.NETHER_STAR, 15, 80, true, forbiddenPool));
         }
     }
 
@@ -352,6 +331,9 @@ public class EnchantManager implements Listener {
         newLore.addAll(preservedLore);
         meta.getPersistentDataContainer().set(enchantsDataKey, PersistentDataType.STRING, String.join(";", encoded));
         meta.setLore(newLore);
+        if (map.containsKey("kiem_than")) {
+            meta.setUnbreakable(true);
+        }
         if (!meta.hasEnchants()) {
             meta.addEnchant(Enchantment.UNBREAKING, 1, true);
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -381,13 +363,13 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // GIAO DIỆN QUAY SÁCH NGẪU NHIÊN (CÓ RANDOM CẤP ĐỘ)
+    // GIAO DIỆN QUAY SÁCH NGẪU NHIÊN (HỖ TRỢ TÚI MÙ THẦN BÍ & RANDOM CẤP ĐỘ)
     // =========================================================================
 
     public void openRandomGui(Player player) {
         Inventory inv = Bukkit.createInventory(null, 27, TITLE_GACHA);
 
-        for (GachaTier tier : gachaTiers) {
+        for (GachaTier tier : gachaTiers.values()) {
             if (tier.slot < 0 || tier.slot >= 27) continue;
             ItemStack icon = new ItemStack(tier.icon);
             ItemMeta meta = icon.getItemMeta();
@@ -402,6 +384,13 @@ public class EnchantManager implements Listener {
                 lore.add(Component.text("Cấp độ sách: ", NamedTextColor.GRAY)
                         .append(Component.text("Ngẫu nhiên (I → Tối đa)", NamedTextColor.LIGHT_PURPLE))
                         .decoration(TextDecoration.ITALIC, false));
+                if (!tier.lore.isEmpty()) {
+                    lore.add(Component.empty());
+                    for (String line : tier.lore) {
+                        lore.add(LegacyComponentSerializer.legacyAmpersand().deserialize(line)
+                                .decoration(TextDecoration.ITALIC, false));
+                    }
+                }
                 lore.add(Component.empty());
                 lore.add(Component.text("▶ Bấm để quay nhận sách ngẫu nhiên", NamedTextColor.GREEN)
                         .decoration(TextDecoration.ITALIC, false));
@@ -439,7 +428,7 @@ public class EnchantManager implements Listener {
         }
 
         GachaTier tier = null;
-        for (GachaTier t : gachaTiers) {
+        for (GachaTier t : gachaTiers.values()) {
             if (t.slot == slot) {
                 tier = t;
                 break;
@@ -452,25 +441,12 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        List<String> validPool = new ArrayList<>();
-        for (String id : tier.pool) {
-            CustomEnchant ce = getEnchant(id);
-            if (ce == null) continue;
-            if (isForbiddenEnchant(id)) {
-                if (plugin.getForbiddenManager().isAlreadyClaimed(id)) continue;
-                if (!plugin.getForbiddenManager().canHoldForbidden(player, id)) continue;
-            }
-            validPool.add(id);
-        }
-
-        if (validPool.isEmpty()) {
+        String chosenEnchantId = pickFromPool(player, tier.pool, 0);
+        CustomEnchant chosenEnchant = getEnchant(chosenEnchantId);
+        if (chosenEnchant == null) {
             player.sendMessage(Component.text("Hiện không còn cuốn sách khả dụng nào trong gói quay này!", NamedTextColor.RED));
             return;
         }
-
-        String chosenEnchantId = validPool.get(ThreadLocalRandom.current().nextInt(validPool.size()));
-        CustomEnchant chosenEnchant = getEnchant(chosenEnchantId);
-        if (chosenEnchant == null) return;
 
         int rolledLevel = (chosenEnchant.getMaxLevel() > 1)
                 ? ThreadLocalRandom.current().nextInt(1, chosenEnchant.getMaxLevel() + 1)
@@ -505,6 +481,52 @@ public class EnchantManager implements Listener {
             playSoundSafe(player, "entity.player.levelup", 1.2f);
             player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, player.getLocation().add(0, 1, 0), 15, 0.5, 0.5, 0.5, 0.1);
         }
+    }
+
+    private String pickFromPool(Player player, List<String> pool, int depth) {
+        if (pool == null || pool.isEmpty() || depth > 5) return null;
+
+        List<String> entries = new ArrayList<>();
+        List<Integer> weights = new ArrayList<>();
+        int totalWeight = 0;
+
+        for (String raw : pool) {
+            if (raw.startsWith("TIER:")) {
+                String[] p = raw.split(":");
+                int w = (p.length >= 3) ? Integer.parseInt(p[2]) : 10;
+                entries.add(raw);
+                weights.add(w);
+                totalWeight += w;
+            } else {
+                String id = raw.toLowerCase();
+                CustomEnchant ce = getEnchant(id);
+                if (ce == null) continue;
+                if (isForbiddenEnchant(id)) {
+                    if (plugin.getForbiddenManager().isAlreadyClaimed(id)) continue;
+                    if (!plugin.getForbiddenManager().canHoldForbidden(player, id)) continue;
+                }
+                entries.add(id);
+                weights.add(10);
+                totalWeight += 10;
+            }
+        }
+
+        if (totalWeight <= 0) return null;
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        int acc = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            acc += weights.get(i);
+            if (roll < acc) {
+                String picked = entries.get(i);
+                if (picked.startsWith("TIER:")) {
+                    String subTierId = picked.split(":")[1].toLowerCase();
+                    GachaTier subTier = gachaTiers.get(subTierId);
+                    return (subTier != null) ? pickFromPool(player, subTier.pool, depth + 1) : null;
+                }
+                return picked;
+            }
+        }
+        return null;
     }
 
     // =========================================================================
@@ -626,12 +648,92 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // CÁC SỰ KIỆN KÍCH HOẠT PHÙ PHÉP
+    // SỰ KIỆN ĐẶC THÙ (LIÊN KẾT SOULBOUND, MIỄN NHIỄM RƠI, KẾT GIỚI, HÉT GIÁ)
+    // =========================================================================
+
+    private boolean isSoulbound(ItemStack item) {
+        return getEnchantLevel(item, "lien_ket") > 0;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDropSoulbound(PlayerDropItemEvent event) {
+        if (isSoulbound(event.getItemDrop().getItemStack())) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text("✖ Vật phẩm đã Liên Kết linh hồn, không thể vứt bỏ!", NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMoveSoulbound(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (event.getView().getTopInventory().getType() == InventoryType.CRAFTING) return;
+
+        ItemStack current = event.getCurrentItem();
+        ItemStack cursor = event.getCursor();
+        if (event.isShiftClick() && isSoulbound(current)) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("✖ Không thể cất vật phẩm Liên Kết vào rương!", NamedTextColor.RED));
+        } else if (event.getRawSlot() < event.getView().getTopInventory().getSize() && isSoulbound(cursor)) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("✖ Không thể cất vật phẩm Liên Kết vào rương!", NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler
+    public void onDeathSoulbound(PlayerDeathEvent event) {
+        List<ItemStack> kept = new ArrayList<>();
+        Iterator<ItemStack> it = event.getDrops().iterator();
+        while (it.hasNext()) {
+            ItemStack drop = it.next();
+            if (isSoulbound(drop)) {
+                kept.add(drop.clone());
+                it.remove();
+            }
+        }
+        if (!kept.isEmpty()) {
+            soulboundPending.put(event.getEntity().getUniqueId(), kept);
+        }
+    }
+
+    @EventHandler
+    public void onRespawnSoulbound(PlayerRespawnEvent event) {
+        List<ItemStack> kept = soulboundPending.remove(event.getPlayer().getUniqueId());
+        if (kept != null) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                for (ItemStack item : kept) {
+                    event.getPlayer().getInventory().addItem(item);
+                }
+            });
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMerchantOpen(InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) return;
+        if (!(event.getInventory() instanceof MerchantInventory mi)) return;
+        if (!hasArmorEnchant(player, "het_gia")) return;
+
+        List<MerchantRecipe> recipes = new ArrayList<>(mi.getMerchant().getRecipes());
+        for (MerchantRecipe r : recipes) {
+            List<ItemStack> ings = r.getIngredients();
+            for (ItemStack ing : ings) {
+                if (ing != null && !ing.getType().isAir()) {
+                    ing.setAmount(Math.min(ing.getMaxStackSize(), ing.getAmount() * 2));
+                }
+            }
+            r.setIngredients(ings);
+        }
+        mi.getMerchant().setRecipes(recipes);
+        player.sendActionBar(Component.text("💸 [Hét Giá] Dân làng đã nâng giá gấp đôi!", NamedTextColor.RED));
+    }
+
+    // =========================================================================
+    // SỰ KIỆN CHIẾN ĐẤU, ĐÀO KHỐI, BẮN CUNG, TƯƠNG TÁC & CÚI NGƯỜI
     // =========================================================================
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
-        // Sát thương của TNT Vũ Điệu Nguyên Tử
+        // 1. TNT Vũ Điệu Nguyên Tử
         if (event.getDamager() instanceof TNTPrimed tnt) {
             String casterUuid = tnt.getPersistentDataContainer().get(atomicTntKey, PersistentDataType.STRING);
             if (casterUuid != null) {
@@ -649,6 +751,37 @@ public class EnchantManager implements Listener {
             }
         }
 
+        // 2. Kết giới Huyền Vũ đang bật
+        if (event.getEntity() instanceof Player victim) {
+            if (System.currentTimeMillis() < turtleInvulnUntil.getOrDefault(victim.getUniqueId(), 0L)) {
+                event.setCancelled(true);
+                victim.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, victim.getLocation().add(0, 1, 0), 8, 0.4, 0.5, 0.4, 0.05);
+                return;
+            }
+        }
+
+        // 3. Hộ Thân (bật ngược tên/đạn bay lại)
+        if (event.getEntity() instanceof Player defender && event.getDamager() instanceof Projectile proj) {
+            EntityEquipment eq = defender.getEquipment();
+            if (eq != null) {
+                for (ItemStack armor : eq.getArmorContents()) {
+                    int hoThanLvl = getEnchantLevel(armor, "ho_than");
+                    if (hoThanLvl > 0) {
+                        double chance = Math.min(0.85, 0.35 + (hoThanLvl - 1) * 0.10);
+                        if (ThreadLocalRandom.current().nextDouble() < chance) {
+                            event.setCancelled(true);
+                            Vector reverse = proj.getVelocity().multiply(-1.2);
+                            proj.setVelocity(reverse);
+                            proj.setShooter(defender);
+                            playSoundSafe(defender, "item.shield.block", 1.4f);
+                            defender.sendActionBar(Component.text("🛡 [Hộ Thân] Đã bật ngược đạn bay!", NamedTextColor.AQUA));
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
         LivingEntity livingDamager = null;
         if (event.getDamager() instanceof LivingEntity le) {
             livingDamager = le;
@@ -656,99 +789,40 @@ public class EnchantManager implements Listener {
             livingDamager = shooter;
         }
 
-        // Kích hoạt ATTACK (cận chiến hoặc bắn cung)
+        // 4. Kích hoạt ATTACK
         if (livingDamager instanceof Player attacker && event.getEntity() instanceof LivingEntity target && target != attacker) {
             ItemStack weapon = attacker.getInventory().getItemInMainHand();
             triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.ATTACK, attacker, target, target.getLocation(), event);
         }
 
-        // Kích hoạt DEFEND (giáp hoặc khiên)
+        // 5. Kích hoạt DEFEND
         if (event.getEntity() instanceof Player defender && livingDamager != null && livingDamager != defender) {
             EntityEquipment eq = defender.getEquipment();
             if (eq != null) {
                 for (ItemStack armor : eq.getArmorContents()) {
                     triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.DEFEND, defender, livingDamager, defender.getLocation(), event);
                 }
-                ItemStack offhand = eq.getItemInOffHand();
-                if (offhand.getType() == Material.SHIELD) {
-                    triggerEnchantsOnItem(offhand, CustomEnchant.TriggerType.DEFEND, defender, livingDamager, defender.getLocation(), event);
-                }
             }
         }
-    }
-
-    @EventHandler
-    public void onEntityDeath(EntityDeathEvent event) {
-        Player killer = event.getEntity().getKiller();
-        if (killer == null) return;
-        ItemStack weapon = killer.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.KILL, killer, event.getEntity(), event.getEntity().getLocation(), null);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onBlockBreak(BlockBreakEvent event) {
-        Player player = event.getPlayer();
-        if (miningGuard.contains(player.getUniqueId())) return;
-        ItemStack tool = player.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(tool, CustomEnchant.TriggerType.MINE, player, null, event.getBlock().getLocation(), null);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onShootBow(EntityShootBowEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-        ItemStack bow = event.getBow();
-        triggerEnchantsOnItem(bow, CustomEnchant.TriggerType.SHOOT, player, null, player.getLocation(), null);
-    }
-
-    @EventHandler
-    public void onPlayerInteract(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        Player player = event.getPlayer();
-        ItemStack item = event.getItem();
-        if (item == null || item.getType().isAir()) return;
-
-        // Vũ Điệu Nguyên Tử: Cầm Cần Câu bấm Chuột Trái
-        if (event.getAction().isLeftClick() && item.getType() == Material.FISHING_ROD) {
-            int atomicLvl = getEnchantLevel(item, "vu_dieu_nguyen_tu");
-            if (atomicLvl > 0 && !isOnCooldown(player, "vu_dieu_nguyen_tu", 30)) {
-                executeActions(List.of("ATOMIC_DANCE:70.0:68"), player, null, player.getLocation(), null, item, atomicLvl);
-            }
-        }
-
-        if (event.getAction().isRightClick()) {
-            CustomEnchant.TriggerType type = player.isSneaking()
-                    ? CustomEnchant.TriggerType.SNEAK_INTERACT
-                    : CustomEnchant.TriggerType.INTERACT;
-            LivingEntity aimed = findTargetInSight(player, 32.0);
-            triggerEnchantsOnItem(item, type, player, aimed, player.getLocation(), null);
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onPlayerSneak(PlayerToggleSneakEvent event) {
-        if (!event.isSneaking()) return;
-        Player player = event.getPlayer();
-        LivingEntity aimed = findTargetInSight(player, 20.0);
-        EntityEquipment eq = player.getEquipment();
-        if (eq != null) {
-            for (ItemStack armor : eq.getArmorContents()) {
-                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
-            }
-        }
-        triggerEnchantsOnItem(player.getInventory().getItemInMainHand(), CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onPlayerFish(PlayerFishEvent event) {
-        if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) return;
-        Player player = event.getPlayer();
-        ItemStack rod = player.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(rod, CustomEnchant.TriggerType.FISH_REEL, player, null, event.getHook().getLocation(), null);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onFatalDamage(EntityDamageEvent event) {
+    public void onFatalDamageAndFall(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+
+        // Kết giới Huyền Vũ
+        if (System.currentTimeMillis() < turtleInvulnUntil.getOrDefault(player.getUniqueId(), 0L)) {
+            event.setCancelled(true);
+            return;
+        }
+
+        // Khinh Công miễn nhiễm sát thương rơi
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL && hasArmorEnchant(player, "khinh_cong")) {
+            event.setCancelled(true);
+            return;
+        }
+
+        // FATAL_DAMAGE (Phượng Hoàng Niết Bàn, Nguyên Phượng)
         if (player.getHealth() - event.getFinalDamage() > 0.0) return;
 
         EntityEquipment eq = player.getEquipment();
@@ -769,14 +843,171 @@ public class EnchantManager implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        Player player = event.getPlayer();
+        if (miningGuard.contains(player.getUniqueId())) return;
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        triggerEnchantsOnItem(tool, CustomEnchant.TriggerType.MINE, player, null, event.getBlock().getLocation(), null, event);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onShootBow(EntityShootBowEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        ItemStack bow = event.getBow();
+        triggerEnchantsOnItem(bow, CustomEnchant.TriggerType.SHOOT, player, null, player.getLocation(), null);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onThrowTrident(ProjectileLaunchEvent event) {
+        if (!(event.getEntity() instanceof Trident trident)) return;
+        if (!(trident.getShooter() instanceof Player player)) return;
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        triggerEnchantsOnItem(hand, CustomEnchant.TriggerType.SHOOT, player, null, player.getLocation(), null);
+    }
+
+    @EventHandler
+    public void onProjectileHit(ProjectileHitEvent event) {
+        Projectile proj = event.getEntity();
+        String tag = proj.getPersistentDataContainer().get(specialProjKey, PersistentDataType.STRING);
+        if (tag == null || !(proj.getShooter() instanceof Player caster)) return;
+
+        Location hitLoc = proj.getLocation();
+        World w = hitLoc.getWorld();
+        if (w == null) return;
+
+        if (tag.startsWith("THANH_LONG:")) {
+            int lvl = Integer.parseInt(tag.split(":")[1]);
+            w.strikeLightningEffect(hitLoc);
+            for (Entity e : w.getNearbyEntities(hitLoc, 4.0 + lvl, 4.0, 4.0 + lvl)) {
+                if (e instanceof LivingEntity le && le != caster) {
+                    dealTrueDamage(le, 5.0 * lvl, caster);
+                }
+            }
+            proj.remove();
+        } else if (tag.startsWith("CHU_TUOC:")) {
+            int lvl = Integer.parseInt(tag.split(":")[1]);
+            w.spawnParticle(Particle.EXPLOSION_EMITTER, hitLoc, 1, 0, 0, 0, 0);
+            playSoundSafe(caster, "entity.generic.explode", 1.1f);
+            for (Entity e : w.getNearbyEntities(hitLoc, 3.5 + lvl, 3.5, 3.5 + lvl)) {
+                if (e instanceof LivingEntity le && le != caster) {
+                    le.setFireTicks(100);
+                    dealExtraDamage(le, 5.0 * lvl, caster, null);
+                }
+            }
+            proj.remove();
+        }
+    }
+
+    @EventHandler
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Player player = event.getPlayer();
+        ItemStack item = event.getItem();
+        if (item == null || item.getType().isAir()) return;
+
+        // Chuột Trái đặc biệt: Vũ Điệu Nguyên Tử (Cần Câu) & Chu Tước (Cung)
+        if (event.getAction().isLeftClick()) {
+            int atomicLvl = getEnchantLevel(item, "vu_dieu_nguyen_tu");
+            if (atomicLvl > 0 && item.getType() == Material.FISHING_ROD && !isOnCooldown(player, "vu_dieu_nguyen_tu", 30)) {
+                executeActions(List.of("ATOMIC_DANCE:70.0:68"), player, null, player.getLocation(), null, item, atomicLvl);
+                return;
+            }
+
+            int chuTuocLvl = getEnchantLevel(item, "chu_tuoc");
+            if (chuTuocLvl > 0 && !isOnCooldown(player, "chu_tuoc_active", 6)) {
+                launchChuTuocFireballs(player, 3 + chuTuocLvl);
+                return;
+            }
+        }
+
+        // Chuột Phải kỹ năng chủ động
+        if (event.getAction().isRightClick()) {
+            // Kỹ năng chuột phải riêng của Thanh Long & Bạch Hổ
+            int thanhLongLvl = getEnchantLevel(item, "thanh_long");
+            if (thanhLongLvl > 0 && !isOnCooldown(player, "thanh_long_orb", 5)) {
+                launchThanhLongOrb(player, thanhLongLvl);
+                return;
+            }
+
+            int bachHoLvl = getEnchantLevel(item, "bach_ho");
+            if (bachHoLvl > 0 && !isOnCooldown(player, "bach_ho_wave", 5)) {
+                launchBachHoWave(player, bachHoLvl);
+                return;
+            }
+
+            CustomEnchant.TriggerType type = player.isSneaking()
+                    ? CustomEnchant.TriggerType.SNEAK_INTERACT
+                    : CustomEnchant.TriggerType.INTERACT;
+            LivingEntity aimed = findTargetInSight(player, 32.0);
+            triggerEnchantsOnItem(item, type, player, aimed, player.getLocation(), null);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerSneak(PlayerToggleSneakEvent event) {
+        if (!event.isSneaking()) return;
+        Player player = event.getPlayer();
+        LivingEntity aimed = findTargetInSight(player, 20.0);
+
+        EntityEquipment eq = player.getEquipment();
+        if (eq != null) {
+            for (ItemStack armor : eq.getArmorContents()) {
+                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
+
+                int huyenVuLvl = getEnchantLevel(armor, "huyen_vu");
+                if (huyenVuLvl > 0 && !isOnCooldown(player, "huyen_vu_shield", 15)) {
+                    int sec = 2 + huyenVuLvl;
+                    turtleInvulnUntil.put(player.getUniqueId(), System.currentTimeMillis() + sec * 1000L);
+                    player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, player.getLocation().add(0, 1, 0), 30, 0.7, 0.8, 0.7, 0.15);
+                    playSoundSafe(player, "block.beacon.activate", 1.3f);
+                    player.sendActionBar(Component.text("🐢 [Huyền Vũ] Kết Giới Quy Giáp miễn nhiễm sát thương (" + sec + "s)!", NamedTextColor.AQUA, TextDecoration.BOLD));
+                }
+
+                int kyLanLvl = getEnchantLevel(armor, "ky_lan");
+                if (kyLanLvl > 0 && !isOnCooldown(player, "ky_lan_light", 12)) {
+                    triggerKyLanHolyLight(player, kyLanLvl);
+                }
+
+                int tuThanhLvl = getEnchantLevel(armor, "tu_thanh");
+                if (tuThanhLvl > 0 && !isOnCooldown(player, "tu_thanh_domain", 15)) {
+                    triggerTuThanhDomain(player, tuThanhLvl);
+                }
+            }
+        }
+
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        triggerEnchantsOnItem(hand, CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
+        int kyLanHand = getEnchantLevel(hand, "ky_lan");
+        if (kyLanHand > 0 && !isOnCooldown(player, "ky_lan_light", 12)) {
+            triggerKyLanHolyLight(player, kyLanHand);
+        }
+    }
+
     public void tickPassives() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             EntityEquipment eq = player.getEquipment();
             if (eq == null) continue;
+
+            int maxGaiaLvl = 0;
             for (ItemStack armor : eq.getArmorContents()) {
+                int gl = getEnchantLevel(armor, "giap_gaia");
+                if (gl > maxGaiaLvl) maxGaiaLvl = gl;
                 triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), null);
             }
+            updateGaiaHealth(player, maxGaiaLvl);
+
             triggerEnchantsOnItem(eq.getItemInMainHand(), CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), null);
+        }
+    }
+
+    private void updateGaiaHealth(Player player, int gaiaLevel) {
+        AttributeInstance attr = player.getAttribute(Attribute.MAX_HEALTH);
+        if (attr == null) return;
+        attr.removeModifier(gaiaHealthKey);
+        if (gaiaLevel > 0) {
+            double bonusHp = 6.0 + gaiaLevel * 2.0; // +8 đến +16 máu (4 đến 8 tim)
+            attr.addModifier(new AttributeModifier(gaiaHealthKey, bonusHp, AttributeModifier.Operation.ADD_NUMBER));
         }
     }
 
@@ -800,6 +1031,12 @@ public class EnchantManager implements Listener {
 
     private void triggerEnchantsOnItem(ItemStack item, CustomEnchant.TriggerType expectedTrigger,
                                         Player self, LivingEntity target, Location loc, EntityDamageByEntityEvent damageEvent) {
+        triggerEnchantsOnItem(item, expectedTrigger, self, target, loc, damageEvent, null);
+    }
+
+    private void triggerEnchantsOnItem(ItemStack item, CustomEnchant.TriggerType expectedTrigger,
+                                        Player self, LivingEntity target, Location loc,
+                                        EntityDamageByEntityEvent damageEvent, BlockBreakEvent breakEvent) {
         if (item == null || item.getType().isAir()) return;
         Map<String, Integer> map = getItemEnchants(item);
         if (map.isEmpty()) return;
@@ -809,9 +1046,7 @@ public class EnchantManager implements Listener {
             if (ce == null || ce.getTriggerType() != expectedTrigger) continue;
 
             boolean needsTarget = ce.getActions().stream().anyMatch(a ->
-                    a.startsWith("MYRIAD_SWORDS") || a.startsWith("VAN_KIEM")
-                            || a.startsWith("PULL") || a.startsWith("KNOCKBACK")
-                            || a.startsWith("TELEPORT_BEHIND")
+                    a.startsWith("MYRIAD_SWORDS") || a.startsWith("TELEPORT_BEHIND") || a.startsWith("SWORD_BARRAGE")
             );
             if (needsTarget && target == null) {
                 self.sendActionBar(Component.text("✖ Hãy ngắm vào mục tiêu để kích hoạt " + ce.getDisplayName() + "!", NamedTextColor.RED));
@@ -819,24 +1054,128 @@ public class EnchantManager implements Listener {
             }
 
             int level = entry.getValue();
-            double effectiveChance = Math.min(1.0, ce.getChance() + (level - 1) * 0.05);
+            double effectiveChance = (ce.getChance() >= 1.0) ? 1.0 : Math.min(0.95, ce.getChance() + (level - 1) * 0.05);
             if (effectiveChance < 1.0 && ThreadLocalRandom.current().nextDouble() > effectiveChance) continue;
             if (isOnCooldown(self, ce.getId(), ce.getCooldownSeconds())) continue;
 
-            if (expectedTrigger != CustomEnchant.TriggerType.PASSIVE && !isForbiddenEnchant(ce.getId())) {
+            if (expectedTrigger != CustomEnchant.TriggerType.PASSIVE
+                    && expectedTrigger != CustomEnchant.TriggerType.MINE
+                    && !isForbiddenEnchant(ce.getId())) {
                 self.sendActionBar(Component.text("✦ Kích hoạt: " + formatEnchantTitle(ce, level), NamedTextColor.AQUA));
             }
 
-            executeActions(ce.getActions(), self, target, loc, damageEvent, item, level);
+            executeActions(ce.getActions(), self, target, loc, damageEvent, breakEvent, item, level);
         }
     }
 
     // =========================================================================
-    // BỘ THỰC THI HÀNH ĐỘNG CỦA 92 PHÙ PHÉP
+    // KỸ NĂNG ĐẶC BIỆT NGŨ THÁNH THÚ & TỨ THÁNH
+    // =========================================================================
+
+    private void launchThanhLongOrb(Player caster, int lvl) {
+        Snowball orb = caster.launchProjectile(Snowball.class, caster.getEyeLocation().getDirection().normalize().multiply(1.8));
+        orb.getPersistentDataContainer().set(specialProjKey, PersistentDataType.STRING, "THANH_LONG:" + lvl);
+        playSoundSafe(caster, "entity.illusioner.cast_spell", 1.3f);
+        caster.sendActionBar(Component.text("🐉 [Thanh Long] Quả Cầu Sấm Sét!", NamedTextColor.AQUA, TextDecoration.BOLD));
+        new BukkitRunnable() {
+            int t = 0;
+            @Override
+            public void run() {
+                if (!orb.isValid() || orb.isDead() || t > 40) { cancel(); return; }
+                orb.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, orb.getLocation(), 8, 0.2, 0.2, 0.2, 0.05);
+                t++;
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private void launchBachHoWave(Player caster, int lvl) {
+        Location eye = caster.getEyeLocation();
+        Vector dir = eye.getDirection().normalize();
+        World w = caster.getWorld();
+        playSoundSafe(caster, "entity.player.attack.sweep", 0.7f);
+        caster.sendActionBar(Component.text("🐅 [Bạch Hổ] Phá Thiên Kiếm Khí!", NamedTextColor.WHITE, TextDecoration.BOLD));
+
+        for (int i = 1; i <= 14 + lvl * 3; i++) {
+            Location point = eye.clone().add(dir.clone().multiply(i));
+            w.spawnParticle(Particle.SWEEP_ATTACK, point, 2, 0.4, 0.2, 0.4, 0);
+            for (Entity e : w.getNearbyEntities(point, 1.8, 1.8, 1.8)) {
+                if (e instanceof LivingEntity le && le != caster) {
+                    dealTrueDamage(le, 4.5 * lvl, caster);
+                }
+            }
+        }
+    }
+
+    private void launchChuTuocFireballs(Player caster, int count) {
+        Vector baseDir = caster.getEyeLocation().getDirection().normalize();
+        playSoundSafe(caster, "entity.ghast.shoot", 1.1f);
+        caster.sendActionBar(Component.text("🔥 [Chu Tước] Hỏa Vũ Phượng Hoàng!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        for (int i = 0; i < count; i++) {
+            double spread = (i - count / 2.0) * 0.12;
+            Vector dir = baseDir.clone().add(new Vector(spread, 0.02, -spread)).normalize();
+            Snowball fb = caster.launchProjectile(Snowball.class, dir.multiply(1.7));
+            fb.getPersistentDataContainer().set(specialProjKey, PersistentDataType.STRING, "CHU_TUOC:2");
+            new BukkitRunnable() {
+                int t = 0;
+                @Override
+                public void run() {
+                    if (!fb.isValid() || fb.isDead() || t > 40) { cancel(); return; }
+                    fb.getWorld().spawnParticle(Particle.FLAME, fb.getLocation(), 6, 0.15, 0.15, 0.15, 0.02);
+                    t++;
+                }
+            }.runTaskTimer(plugin, 1L, 1L);
+        }
+    }
+
+    private void triggerKyLanHolyLight(Player caster, int lvl) {
+        World w = caster.getWorld();
+        Location c = caster.getLocation();
+        w.spawnParticle(Particle.END_ROD, c.clone().add(0, 1.5, 0), 45, 3.0, 1.5, 3.0, 0.05);
+        playSoundSafe(caster, "block.beacon.power_select", 1.4f);
+        AttributeInstance maxHp = caster.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHp != null) {
+            caster.setHealth(Math.min(maxHp.getValue(), caster.getHealth() + 4.0 * lvl));
+        }
+        for (Entity e : w.getNearbyEntities(c, 6.0, 4.0, 6.0)) {
+            if (e instanceof Player ally && ally != caster) {
+                AttributeInstance aHp = ally.getAttribute(Attribute.MAX_HEALTH);
+                if (aHp != null) ally.setHealth(Math.min(aHp.getValue(), ally.getHealth() + 3.0 * lvl));
+            } else if (e instanceof Monster m) {
+                dealTrueDamage(m, 4.0 * lvl, caster);
+            }
+        }
+        caster.sendActionBar(Component.text("✨ [Kỳ Lân] Thánh Quang Hồi Phục!", NamedTextColor.YELLOW, TextDecoration.BOLD));
+    }
+
+    private void triggerTuThanhDomain(Player caster, int lvl) {
+        World w = caster.getWorld();
+        Location c = caster.getLocation();
+        w.spawnParticle(Particle.SOUL_FIRE_FLAME, c.clone().add(0, 1, 0), 50, 4.0, 1.0, 4.0, 0.08);
+        w.spawnParticle(Particle.SONIC_BOOM, c.clone().add(0, 1, 0), 3, 2.0, 0.5, 2.0, 0);
+        playSoundSafe(caster, "entity.ender_dragon.growl", 1.1f);
+        for (Entity e : w.getNearbyEntities(c, 9.0, 5.0, 9.0)) {
+            if (e instanceof LivingEntity le && le != caster) {
+                w.strikeLightningEffect(le.getLocation());
+                le.setFireTicks(80);
+                le.setFreezeTicks(100);
+                dealTrueDamage(le, 5.0 * lvl, caster);
+            }
+        }
+        caster.sendActionBar(Component.text("⚜ [Tứ Thánh Hợp Nhất] Khai mở Lãnh Địa Tứ Tượng!", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+    }
+
+    // =========================================================================
+    // BỘ THỰC THI TOÀN BỘ HÀNH ĐỘNG CỦA 84 PHÙ PHÉP
     // =========================================================================
 
     public void executeActions(List<String> actions, Player self, LivingEntity target,
                                Location loc, EntityDamageByEntityEvent damageEvent, ItemStack sourceItem, int level) {
+        executeActions(actions, self, target, loc, damageEvent, null, sourceItem, level);
+    }
+
+    public void executeActions(List<String> actions, Player self, LivingEntity target,
+                               Location loc, EntityDamageByEntityEvent damageEvent,
+                               BlockBreakEvent breakEvent, ItemStack sourceItem, int level) {
         if (actions == null || actions.isEmpty()) return;
 
         for (String raw : actions) {
@@ -845,6 +1184,7 @@ public class EnchantManager implements Listener {
 
             try {
                 switch (cmd) {
+                    // --- 4 TUYỆT HỌC CẤM KỴ ---
                     case "ATOMIC_DANCE" -> {
                         double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 70.0);
                         int tntCount = (parts.length > 2 ? Integer.parseInt(parts[2]) : 68);
@@ -884,240 +1224,435 @@ public class EnchantManager implements Listener {
 
                     case "OUT_OF_CONTROL", "MAT_KIEM_SOAT" -> plugin.getForbiddenManager().triggerOutOfControl(self);
 
-                    case "PHOENIX_REBIRTH" -> {
-                        double pct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.7);
-                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
-                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                        self.setHealth(Math.min(maxHp, maxHp * pct));
-                        self.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 120, 2));
-                        self.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 300, 0));
-                        self.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 160, 2));
-                        World w = self.getWorld();
-                        w.spawnParticle(Particle.FLAME, self.getLocation().add(0, 1, 0), 80, 1.5, 1.0, 1.5, 0.15);
-                        w.spawnParticle(Particle.TOTEM_OF_UNDYING, self.getLocation().add(0, 1, 0), 40, 0.6, 0.6, 0.6, 0.2);
-                        playSoundSafe(self, "entity.ender_dragon.growl", 1.2f);
-                        for (Entity e : w.getNearbyEntities(self.getLocation(), 7.0, 4.0, 7.0)) {
-                            if (e instanceof LivingEntity le && le != self) {
-                                Vector push = le.getLocation().toVector().subtract(self.getLocation().toVector());
-                                if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
-                                le.setVelocity(push.setY(0).normalize().multiply(1.8).setY(0.6));
-                                dealExtraDamage(le, 8.0, self, null);
-                            }
-                        }
-                        self.sendActionBar(Component.text("🔥 [Nguyên Phượng] Phượng Hoàng Niết Bàn Tái Sinh!", NamedTextColor.GOLD, TextDecoration.BOLD));
-                    }
-
-                    case "IMMOBILIZE_DISARM", "IMMOBILIZE" -> {
-                        int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 40) + (level - 1) * 10;
-                        if (target != null) {
-                            plugin.getForbiddenManager().applyImmobilize(target, ticks);
+                    // --- HỒI MÁU, BUFF, DEBUFF, HẠT, ÂM THANH ---
+                    case "HEAL" -> {
+                        double amount = (parts.length > 1 ? Double.parseDouble(parts[1]) : 2.0) * level;
+                        AttributeInstance maxHp = self.getAttribute(Attribute.MAX_HEALTH);
+                        if (maxHp != null) {
+                            self.setHealth(Math.min(maxHp.getValue(), self.getHealth() + amount));
                         }
                     }
 
-                    case "BONUS_DAMAGE", "DAMAGE" -> {
-                        double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 3.0) * level;
-                        if (target != null && target.isValid()) {
-                            dealExtraDamage(target, dmg, self, damageEvent);
-                        }
-                    }
-
-                    case "TRUE_DAMAGE" -> {
-                        double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 4.0) * level;
-                        if (target != null && target.isValid()) {
-                            dealTrueDamage(target, dmg, self);
-                        }
-                    }
-
-                    case "EXECUTE_DAMAGE" -> {
-                        double hpPct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.5);
-                        double bonus = (parts.length > 2 ? Double.parseDouble(parts[2]) : 5.0) * level;
-                        if (target != null && target.isValid()) {
-                            AttributeInstance maxHpAttr = target.getAttribute(Attribute.MAX_HEALTH);
-                            double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                            if (target.getHealth() / maxHp <= hpPct) {
-                                dealTrueDamage(target, bonus, self);
-                                self.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, level));
-                                self.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 60, level));
+                    case "PARTICLE" -> {
+                        if (parts.length >= 2) {
+                            Particle p = resolveParticle(parts[1]);
+                            int count = (parts.length >= 3) ? Integer.parseInt(parts[2]) : 8;
+                            Location pLoc = (target != null ? target.getLocation() : self.getLocation()).add(0, 1.0, 0);
+                            if (p != null && pLoc.getWorld() != null) {
+                                pLoc.getWorld().spawnParticle(p, pLoc, count, 0.4, 0.4, 0.4, 0.05);
                             }
                         }
                     }
 
-                    case "LOW_HP_BERSERK" -> {
-                        double hpPct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.35);
-                        int amp = (parts.length > 2 ? Integer.parseInt(parts[2]) : 1) + (level - 1);
-                        int sec = (parts.length > 3 ? Integer.parseInt(parts[3]) : 6);
-                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
-                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                        if (self.getHealth() / maxHp <= hpPct) {
-                            self.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, sec * 20, amp));
-                            self.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, sec * 20, Math.max(0, amp - 1)));
+                    case "SOUND" -> {
+                        if (parts.length >= 2) playSoundSafe(self, parts[1], 1.1f);
+                    }
+
+                    case "ACTIONBAR" -> {
+                        if (parts.length >= 2) {
+                            String msg = String.join(":", Arrays.copyOfRange(parts, 1, parts.length));
+                            self.sendActionBar(LegacyComponentSerializer.legacyAmpersand().deserialize(msg));
                         }
                     }
 
-                    case "ROAR_WAVE" -> {
-                        double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 8.0) + level * 1.5;
-                        int sec = (parts.length > 2 ? Integer.parseInt(parts[2]) : 5);
-                        World w = self.getWorld();
-                        w.spawnParticle(Particle.SONIC_BOOM, self.getLocation().add(0, 1, 0), 3, 1.5, 0.5, 1.5, 0);
-                        playSoundSafe(self, "entity.warden.sonic_boom", 0.9f);
-                        for (Entity e : w.getNearbyEntities(self.getLocation(), radius, 5.0, radius)) {
-                            if (e instanceof LivingEntity le && le != self) {
-                                Vector push = le.getLocation().toVector().subtract(self.getLocation().toVector());
-                                if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
-                                le.setVelocity(push.setY(0).normalize().multiply(1.6 + level * 0.2).setY(0.5));
-                                le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, sec * 20, level));
-                                le.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, sec * 20, level));
+                    case "POTION_SELF" -> {
+                        if (parts.length >= 4) {
+                            PotionEffectType type = resolvePotionType(parts[1]);
+                            int rawLvl = Integer.parseInt(parts[2]);
+                            int rawDur = Integer.parseInt(parts[3]);
+                            int amp = (rawLvl >= 200) ? (rawLvl - 1) : Math.max(0, (rawLvl - 1) + (level - 1));
+                            int ticks = (rawDur < 20) ? rawDur * 20 : rawDur;
+                            if (type != null) {
+                                self.addPotionEffect(new PotionEffect(type, ticks, amp, true, false));
                             }
                         }
                     }
 
-                    case "POISON_DOMAIN" -> {
-                        double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 7.0) + level;
-                        int sec = (parts.length > 2 ? Integer.parseInt(parts[2]) : 6);
-                        Location center = (target != null ? target.getLocation() : self.getLocation()).clone();
-                        World w = center.getWorld();
-                        new BukkitRunnable() {
-                            int ticks = 0;
-
-                            @Override
-                            public void run() {
-                                if (ticks >= sec * 20) {
-                                    cancel();
-                                    return;
-                                }
-                                w.spawnParticle(Particle.SNEEZE, center.clone().add(0, 0.6, 0), 30, radius * 0.5, 0.5, radius * 0.5, 0.02);
-                                for (Entity e : w.getNearbyEntities(center, radius, 4.0, radius)) {
-                                    if (e instanceof LivingEntity le && le != self) {
-                                        le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 40, level));
-                                        le.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0));
-                                        dealExtraDamage(le, 1.5 * level, self, null);
-                                    }
-                                }
-                                ticks += 20;
+                    case "POTION_TARGET" -> {
+                        if (target != null && parts.length >= 4) {
+                            PotionEffectType type = resolvePotionType(parts[1]);
+                            int rawLvl = Integer.parseInt(parts[2]);
+                            int rawDur = Integer.parseInt(parts[3]);
+                            int amp = Math.max(0, (rawLvl - 1) + (level - 1));
+                            int ticks = (rawDur < 20) ? rawDur * 20 : rawDur;
+                            if (type != null) {
+                                target.addPotionEffect(new PotionEffect(type, ticks, amp));
                             }
-                        }.runTaskTimer(plugin, 0L, 20L);
+                        }
                     }
 
-                    case "HOLY_SHIELD" -> {
-                        double heal = (parts.length > 1 ? Double.parseDouble(parts[1]) : 6.0) + level * 2.0;
-                        int amp = (parts.length > 2 ? Integer.parseInt(parts[2]) : 1) + (level - 1);
-                        int sec = (parts.length > 3 ? Integer.parseInt(parts[3]) : 8);
+                    case "CLEANSE" -> {
                         for (PotionEffect pe : self.getActivePotionEffects()) {
                             PotionEffectType t = pe.getType();
                             if (t == PotionEffectType.POISON || t == PotionEffectType.WITHER
                                     || t == PotionEffectType.SLOWNESS || t == PotionEffectType.WEAKNESS
-                                    || t == PotionEffectType.BLINDNESS) {
+                                    || t == PotionEffectType.BLINDNESS || t == PotionEffectType.NAUSEA
+                                    || t == PotionEffectType.MINING_FATIGUE || t == PotionEffectType.HUNGER
+                                    || t == PotionEffectType.LEVITATION) {
                                 self.removePotionEffect(t);
                             }
                         }
-                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
-                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                        self.setHealth(Math.min(maxHp, self.getHealth() + heal));
-                        self.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, sec * 20, amp));
-                        self.getWorld().spawnParticle(Particle.HEART, self.getLocation().add(0, 1.5, 0), 12, 0.5, 0.5, 0.5, 0);
                     }
 
-                    case "DIVINE_PARRY" -> {
-                        double ratio = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.6) + (level - 1) * 0.15;
-                        double incoming = (damageEvent != null) ? damageEvent.getDamage() : 4.0;
-                        if (target != null && target.isValid()) {
-                            dealExtraDamage(target, incoming * ratio, self, null);
-                            self.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 40, 2));
-                            playSoundSafe(self, "item.shield.block", 1.3f);
-                        }
-                    }
-
-                    case "LIFESTEAL" -> {
-                        double amount = (parts.length > 1 ? Double.parseDouble(parts[1]) : 2.0) * level;
-                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
-                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                        self.setHealth(Math.min(maxHp, self.getHealth() + amount));
-                        self.getWorld().spawnParticle(Particle.HEART, self.getLocation().add(0, 1.5, 0), 4, 0.3, 0.3, 0.3, 0);
-                    }
-
-                    case "POTION_SELF", "BUFF" -> {
-                        if (parts.length >= 4) {
-                            PotionEffectType type = resolvePotionType(parts[1]);
-                            int amp = Integer.parseInt(parts[2]) + (level - 1);
-                            int sec = Integer.parseInt(parts[3]);
-                            if (type != null) {
-                                self.addPotionEffect(new PotionEffect(type, sec * 20, Math.max(0, amp), true, false));
+                    case "BOOST_BUFFS" -> {
+                        for (PotionEffect pe : new ArrayList<>(self.getActivePotionEffects())) {
+                            PotionEffectType t = pe.getType();
+                            if ((t == PotionEffectType.SPEED || t == PotionEffectType.STRENGTH
+                                    || t == PotionEffectType.RESISTANCE || t == PotionEffectType.REGENERATION
+                                    || t == PotionEffectType.HASTE) && pe.getAmplifier() < 2) {
+                                self.addPotionEffect(new PotionEffect(t, pe.getDuration(), pe.getAmplifier() + 1, true, false));
                             }
                         }
                     }
 
-                    case "POTION_TARGET", "DEBUFF" -> {
-                        if (target != null && parts.length >= 4) {
-                            PotionEffectType type = resolvePotionType(parts[1]);
-                            int amp = Integer.parseInt(parts[2]) + (level - 1);
-                            int sec = Integer.parseInt(parts[3]);
-                            if (type != null) {
-                                target.addPotionEffect(new PotionEffect(type, sec * 20, Math.max(0, amp)));
+                    case "UNBREAKABLE" -> {
+                        if (sourceItem != null && sourceItem.hasItemMeta()) {
+                            ItemMeta m = sourceItem.getItemMeta();
+                            if (!m.isUnbreakable()) {
+                                m.setUnbreakable(true);
+                                sourceItem.setItemMeta(m);
                             }
                         }
                     }
 
-                    case "LIGHTNING", "STRIKE_LIGHTNING" -> {
-                        Location strikeLoc = (target != null) ? target.getLocation() : loc;
-                        if (strikeLoc != null && strikeLoc.getWorld() != null) {
-                            strikeLoc.getWorld().strikeLightningEffect(strikeLoc);
-                            if (target != null) {
-                                dealExtraDamage(target, 4.0 * level, self, damageEvent);
+                    case "REPAIR" -> {
+                        int amount = (parts.length > 1 ? Integer.parseInt(parts[1]) : 2) * level;
+                        if (sourceItem != null && sourceItem.getItemMeta() instanceof Damageable dmg && dmg.hasDamage()) {
+                            dmg.setDamage(Math.max(0, dmg.getDamage() - amount));
+                            sourceItem.setItemMeta(dmg);
+                        }
+                    }
+
+                    case "FEED" -> {
+                        int food = (parts.length > 1 ? Integer.parseInt(parts[1]) : 2);
+                        float sat = (parts.length > 2 ? Float.parseFloat(parts[2]) : 2.0f);
+                        self.setFoodLevel(Math.min(20, self.getFoodLevel() + food));
+                        self.setSaturation(Math.min(20.0f, self.getSaturation() + sat));
+                    }
+
+                    // --- CÁC LỜI NGUYỀN & HIỆU ỨNG BỊ ĐỘNG ĐẶC THÙ ---
+                    case "AQUA_CURSE" -> {
+                        if (self.isInWaterOrRain()) {
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.DOLPHINS_GRACE, 80, 1, true, false));
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, 80, 0, true, false));
+                        } else {
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 0, true, false));
+                        }
+                    }
+
+                    case "BROKEN_LEG" -> {
+                        if (ThreadLocalRandom.current().nextBoolean()) {
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 2));
+                            self.sendActionBar(Component.text("🦴 Trẹo chân! Chậm chạp!", NamedTextColor.RED));
+                        } else {
+                            self.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 3));
+                            self.sendActionBar(Component.text("⚡ Chạy bạt mạng!", NamedTextColor.YELLOW));
+                        }
+                    }
+
+                    case "SELF_DAMAGE" -> {
+                        double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 3.0);
+                        self.damage(dmg);
+                    }
+
+                    case "FAKE_DURABILITY" -> {
+                        if (sourceItem != null && sourceItem.getItemMeta() instanceof Damageable dmg) {
+                            dmg.setDamage(dmg.getDamage() + 25);
+                            sourceItem.setItemMeta(dmg);
+                            if (ThreadLocalRandom.current().nextDouble() < 0.02) {
+                                sourceItem.setAmount(0);
+                                self.sendMessage("§c💥 Đồ Fake đã vỡ vụn!");
                             }
                         }
                     }
 
-                    case "EXPLOSION" -> {
-                        float power = (parts.length > 1 ? Float.parseFloat(parts[1]) : 2.0f) + (level - 1) * 0.5f;
-                        Location expLoc = (target != null) ? target.getLocation() : loc;
-                        if (expLoc != null && expLoc.getWorld() != null) {
-                            expLoc.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, expLoc.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
-                            playSoundSafe(self, "entity.generic.explode", 1.1f);
-                            for (Entity e : expLoc.getWorld().getNearbyEntities(expLoc, power + 1.5, power + 1.5, power + 1.5)) {
-                                if (e instanceof LivingEntity le && le != self) {
-                                    dealExtraDamage(le, power * 2.5, self, null);
+                    case "SELF_DESTRUCT" -> {
+                        if (sourceItem != null) {
+                            sourceItem.setAmount(0);
+                            self.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, self.getLocation().add(0, 1, 0), 1, 0, 0, 0, 0);
+                            playSoundSafe(self, "entity.generic.explode", 1.0f);
+                            self.sendMessage("§4💥 Vật phẩm Tự Hủy đã phát nổ biến mất!");
+                        }
+                    }
+
+                    case "DROP_HAND" -> {
+                        ItemStack hand = self.getInventory().getItemInMainHand();
+                        if (!hand.getType().isAir()) {
+                            self.getWorld().dropItemNaturally(self.getLocation(), hand.clone());
+                            self.getInventory().setItemInMainHand(null);
+                            self.sendActionBar(Component.text("💦 Trượt tay đánh rơi vũ khí!", NamedTextColor.RED));
+                        }
+                    }
+
+                    case "SELF_LIGHTNING" -> self.getWorld().strikeLightning(self.getLocation());
+
+                    case "GHAST_SCREAM" -> {
+                        playSoundSafe(self, "entity.ghast.scream", 1.0f);
+                        Bukkit.broadcast(Component.text("😱 [" + self.getName() + "]: Á á á! Cứu tôi với, tôi đang bị đánh!", NamedTextColor.YELLOW));
+                    }
+
+                    case "INSTANT_DEATH" -> {
+                        self.sendMessage("§4☠ Lời nguyền Tự Die đã kích hoạt!");
+                        self.setHealth(0.0);
+                    }
+
+                    case "PULL_MOBS" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 12.0);
+                        for (Entity e : self.getWorld().getNearbyEntities(self.getLocation(), rad, 6.0, rad)) {
+                            if (e instanceof Monster m) {
+                                Vector pull = self.getLocation().toVector().subtract(m.getLocation().toVector());
+                                if (pull.lengthSquared() > 0.1) {
+                                    m.setVelocity(pull.normalize().multiply(1.1).setY(0.3));
                                 }
                             }
                         }
                     }
 
-                    case "IGNITE", "BURN" -> {
-                        int sec = (parts.length > 1 ? Integer.parseInt(parts[1]) : 4) * level;
-                        if (target != null) target.setFireTicks(sec * 20);
+                    case "RANDOM_TP" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 8.0);
+                        double dx = ThreadLocalRandom.current().nextDouble(-rad, rad);
+                        double dz = ThreadLocalRandom.current().nextDouble(-rad, rad);
+                        Location dest = self.getLocation().clone().add(dx, 0, dz);
+                        dest.setY(self.getWorld().getHighestBlockYAt(dest) + 1);
+                        self.teleport(dest);
+                        playSoundSafe(self, "entity.enderman.teleport", 1.1f);
                     }
 
-                    case "FREEZE" -> {
-                        int sec = (parts.length > 1 ? Integer.parseInt(parts[1]) : 4) * level;
-                        if (target != null) {
-                            target.setFreezeTicks(sec * 25);
-                            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, sec * 20, level));
-                        }
+                    case "SELF_IGNITE" -> {
+                        int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 60);
+                        self.setFireTicks(ticks);
                     }
 
-                    case "KNOCKBACK" -> {
-                        double power = (parts.length > 1 ? Double.parseDouble(parts[1]) : 1.5) + level * 0.3;
-                        if (target != null) {
-                            Vector push = target.getLocation().toVector().subtract(self.getLocation().toVector());
-                            if (push.lengthSquared() < 0.01) push = self.getLocation().getDirection();
-                            target.setVelocity(push.setY(0).normalize().multiply(power).setY(0.45));
-                        }
+                    // --- CHIẾN ĐẤU & SÁT THƯƠNG ---
+                    case "RANDOM_DAMAGE" -> {
+                        double min = (parts.length > 1 ? Double.parseDouble(parts[1]) : 1.0);
+                        double max = (parts.length > 2 ? Double.parseDouble(parts[2]) : 12.0);
+                        double rolled = ThreadLocalRandom.current().nextDouble(min, max);
+                        if (damageEvent != null) damageEvent.setDamage(rolled);
                     }
 
-                    case "PULL" -> {
-                        double power = (parts.length > 1 ? Double.parseDouble(parts[1]) : 1.4) + level * 0.25;
-                        if (target != null) {
-                            Vector pull = self.getLocation().toVector().subtract(target.getLocation().toVector());
-                            if (pull.lengthSquared() > 0.01) {
-                                target.setVelocity(pull.normalize().multiply(power).setY(0.35));
+                    case "LIGHTNING_EFFECT" -> {
+                        if (target != null) target.getWorld().strikeLightningEffect(target.getLocation());
+                    }
+
+                    case "TRUE_DAMAGE" -> {
+                        double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 4.0) * (1.0 + (level - 1) * 0.35);
+                        if (target != null) dealTrueDamage(target, dmg, self);
+                    }
+
+                    case "CLEAVE" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 3.5) + (level - 1) * 0.8;
+                        double dmg = (parts.length > 2 ? Double.parseDouble(parts[2]) : 4.0) * (1.0 + (level - 1) * 0.3);
+                        Location c = (target != null ? target.getLocation() : self.getLocation());
+                        for (Entity e : c.getWorld().getNearbyEntities(c, rad, 3.0, rad)) {
+                            if (e instanceof LivingEntity le && le != self && le != target) {
+                                dealExtraDamage(le, dmg, self, null);
                             }
                         }
                     }
 
-                    case "LAUNCH" -> {
-                        double height = (parts.length > 1 ? Double.parseDouble(parts[1]) : 1.1) + level * 0.2;
-                        if (target != null) {
-                            target.setVelocity(target.getVelocity().setY(height));
+                    case "SAFE_EXPLODE" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 2.5) + (level - 1) * 0.5;
+                        double dmg = (parts.length > 2 ? Double.parseDouble(parts[2]) : 4.0) * (1.0 + (level - 1) * 0.3);
+                        Location c = (target != null ? target.getLocation() : self.getLocation());
+                        c.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, c.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
+                        playSoundSafe(self, "entity.generic.explode", 1.1f);
+                        for (Entity e : c.getWorld().getNearbyEntities(c, rad, rad, rad)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                dealExtraDamage(le, dmg, self, null);
+                            }
                         }
+                    }
+
+                    case "REFLECT_DAMAGE" -> {
+                        double ratio = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.50) + (level - 1) * 0.15;
+                        double incoming = (damageEvent != null ? damageEvent.getDamage() : 4.0);
+                        if (target != null) dealExtraDamage(target, incoming * ratio, self, null);
+                    }
+
+                    case "FREEZE" -> {
+                        int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 140) + (level - 1) * 30;
+                        if (target != null) {
+                            target.setFreezeTicks(ticks);
+                            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, level));
+                        }
+                    }
+
+                    case "IGNITE" -> {
+                        int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 80) + (level - 1) * 20;
+                        if (target != null) target.setFireTicks(ticks);
+                    }
+
+                    case "SONIC_BOOM" -> {
+                        double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 6.0) + (level - 1) * 2.5;
+                        if (target != null) {
+                            Location start = self.getEyeLocation();
+                            Vector dir = target.getEyeLocation().toVector().subtract(start.toVector());
+                            double dist = dir.length();
+                            dir.normalize();
+                            for (double d = 1.0; d < dist; d += 1.2) {
+                                start.getWorld().spawnParticle(Particle.SONIC_BOOM, start.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, 0);
+                            }
+                            playSoundSafe(self, "entity.warden.sonic_boom", 1.0f);
+                            dealTrueDamage(target, dmg, self);
+                        }
+                    }
+
+                    case "STEAL_XP" -> {
+                        int xp = (parts.length > 1 ? Integer.parseInt(parts[1]) : 15) * level;
+                        self.giveExp(xp);
+                        if (target instanceof Player tp) {
+                            tp.giveExp(-Math.min(tp.getTotalExperience(), xp));
+                        }
+                    }
+
+                    case "LIFESTEAL" -> {
+                        double ratio = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.25) + (level - 1) * 0.08;
+                        double dealt = (damageEvent != null ? damageEvent.getDamage() : 4.0);
+                        AttributeInstance maxHp = self.getAttribute(Attribute.MAX_HEALTH);
+                        if (maxHp != null) {
+                            self.setHealth(Math.min(maxHp.getValue(), self.getHealth() + dealt * ratio));
+                        }
+                    }
+
+                    case "STEAL_ITEM" -> {
+                        if (target instanceof Player tp) {
+                            ItemStack[] contents = tp.getInventory().getContents();
+                            List<Integer> validSlots = new ArrayList<>();
+                            for (int i = 0; i < contents.length; i++) {
+                                if (contents[i] != null && !contents[i].getType().isAir() && !isSoulbound(contents[i])) {
+                                    validSlots.add(i);
+                                }
+                            }
+                            if (!validSlots.isEmpty()) {
+                                int slot = validSlots.get(ThreadLocalRandom.current().nextInt(validSlots.size()));
+                                ItemStack stolen = contents[slot].clone();
+                                tp.getInventory().setItem(slot, null);
+                                self.getInventory().addItem(stolen);
+                                self.sendMessage("§e🕵 Bạn đã trộm được §f" + stolen.getType().name() + " §etừ " + tp.getName() + "!");
+                            }
+                        }
+                    }
+
+                    case "SWAP_POS" -> {
+                        if (target != null) {
+                            Location l1 = self.getLocation().clone();
+                            Location l2 = target.getLocation().clone();
+                            self.teleport(l2);
+                            target.teleport(l1);
+                            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 60, 0));
+                            playSoundSafe(self, "entity.enderman.teleport", 1.2f);
+                        }
+                    }
+
+                    case "BLACK_HOLE" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 6.0) + (level - 1) * 1.2;
+                        int sec = (parts.length > 2 ? Integer.parseInt(parts[2]) : 3) + (level - 1);
+                        Location center = (target != null ? target.getLocation() : self.getLocation()).clone();
+                        World w = center.getWorld();
+                        new BukkitRunnable() {
+                            int ticks = 0;
+                            @Override
+                            public void run() {
+                                if (ticks >= sec * 20) { cancel(); return; }
+                                w.spawnParticle(Particle.PORTAL, center.clone().add(0, 1, 0), 40, rad * 0.4, 0.8, rad * 0.4, 0.2);
+                                for (Entity e : w.getNearbyEntities(center, rad, 5.0, rad)) {
+                                    if (e instanceof LivingEntity le && le != self) {
+                                        Vector pull = center.toVector().subtract(le.getLocation().toVector());
+                                        if (pull.lengthSquared() > 0.1) {
+                                            le.setVelocity(pull.normalize().multiply(0.8).setY(0.15));
+                                        }
+                                        if (ticks % 20 == 0) dealTrueDamage(le, 2.5 * level, self);
+                                    }
+                                }
+                                ticks += 5;
+                            }
+                        }.runTaskTimer(plugin, 0L, 5L);
+                    }
+
+                    case "EXECUTE" -> {
+                        double threshold = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.15) + (level - 1) * 0.05;
+                        if (target != null) {
+                            AttributeInstance maxHp = target.getAttribute(Attribute.MAX_HEALTH);
+                            if (maxHp != null && target.getHealth() / maxHp.getValue() <= threshold) {
+                                dealTrueDamage(target, 9999.0, self);
+                                self.sendActionBar(Component.text("💀 [Trảm Hồn] Kết liễu mục tiêu!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+                            }
+                        }
+                    }
+
+                    case "SHRED_ARMOR" -> {
+                        int shred = (parts.length > 1 ? Integer.parseInt(parts[1]) : 15) * level;
+                        if (target != null && target.getEquipment() != null) {
+                            for (ItemStack armor : target.getEquipment().getArmorContents()) {
+                                if (armor != null && armor.getItemMeta() instanceof Damageable dmg) {
+                                    dmg.setDamage(dmg.getDamage() + shred);
+                                    armor.setItemMeta(dmg);
+                                }
+                            }
+                        }
+                    }
+
+                    case "STRIP_BUFFS" -> {
+                        if (target != null) {
+                            target.removePotionEffect(PotionEffectType.RESISTANCE);
+                            target.removePotionEffect(PotionEffectType.ABSORPTION);
+                        }
+                    }
+
+                    case "BACH_HO_DASH_CLEAVE" -> {
+                        Vector dash = self.getLocation().getDirection().setY(0).normalize().multiply(0.9);
+                        self.setVelocity(dash.setY(0.2));
+                        if (target != null) {
+                            dealExtraDamage(target, 3.0 * level, self, damageEvent);
+                        }
+                    }
+
+                    case "SWORD_BARRAGE" -> {
+                        int count = (parts.length > 1 ? Integer.parseInt(parts[1]) : 15) + (level - 1) * 5;
+                        double dmg = (parts.length > 2 ? Double.parseDouble(parts[2]) : 6.0);
+                        if (target != null) {
+                            new BukkitRunnable() {
+                                int i = 0;
+                                @Override
+                                public void run() {
+                                    if (!self.isOnline() || !target.isValid() || target.isDead() || i >= count) {
+                                        cancel();
+                                        return;
+                                    }
+                                    Location spawn = self.getEyeLocation().add(
+                                            ThreadLocalRandom.current().nextDouble(-1.5, 1.5),
+                                            ThreadLocalRandom.current().nextDouble(0.2, 1.5),
+                                            ThreadLocalRandom.current().nextDouble(-1.5, 1.5)
+                                    );
+                                    Vector dir = target.getEyeLocation().toVector().subtract(spawn.toVector()).normalize();
+                                    Arrow arrow = self.getWorld().spawnArrow(spawn, dir, 2.5f, 0f);
+                                    arrow.setShooter(self);
+                                    arrow.setDamage(dmg);
+                                    arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+                                    i++;
+                                }
+                            }.runTaskTimer(plugin, 0L, 2L);
+                        }
+                    }
+
+                    // --- KỸ NĂNG DI CHUYỂN & PHÁP THUẬT CHỦ ĐỘNG ---
+                    case "DASH" -> {
+                        double power = (parts.length > 1 ? Double.parseDouble(parts[1]) : 1.7) + (level - 1) * 0.35;
+                        Vector dir = self.getLocation().getDirection().normalize().multiply(power);
+                        self.setVelocity(dir.setY(Math.max(0.45, dir.getY())));
+                    }
+
+                    case "BLINK" -> {
+                        double dist = (parts.length > 1 ? Double.parseDouble(parts[1]) : 10.0) + (level - 1) * 3.0;
+                        Block b = self.getTargetBlockExact((int) dist);
+                        Location dest = (b != null)
+                                ? b.getRelative(BlockFace.UP).getLocation().add(0.5, 0, 0.5)
+                                : self.getLocation().add(self.getLocation().getDirection().normalize().multiply(dist));
+                        dest.setYaw(self.getLocation().getYaw());
+                        dest.setPitch(self.getLocation().getPitch());
+                        self.teleport(dest);
+                        playSoundSafe(self, "entity.enderman.teleport", 1.2f);
                     }
 
                     case "TELEPORT_BEHIND" -> {
@@ -1130,19 +1665,97 @@ public class EnchantManager implements Listener {
                         }
                     }
 
-                    case "BLINK" -> {
-                        double dist = (parts.length > 1 ? Double.parseDouble(parts[1]) : 6.0) + level * 2.0;
-                        Block targetBlock = self.getTargetBlockExact((int) dist);
-                        Location dest = (targetBlock != null)
-                                ? targetBlock.getRelative(BlockFace.UP).getLocation().add(0.5, 0, 0.5)
-                                : self.getLocation().add(self.getLocation().getDirection().normalize().multiply(dist));
-                        dest.setYaw(self.getLocation().getYaw());
-                        dest.setPitch(self.getLocation().getPitch());
-                        self.teleport(dest);
-                        playSoundSafe(self, "entity.enderman.teleport", 1.2f);
+                    case "DRAGON_BREATH" -> {
+                        int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 80) + (level - 1) * 20;
+                        Block b = self.getTargetBlockExact(16);
+                        Location spawnLoc = (b != null)
+                                ? b.getRelative(BlockFace.UP).getLocation().add(0.5, 0.2, 0.5)
+                                : self.getLocation().add(self.getLocation().getDirection().normalize().multiply(6));
+                        AreaEffectCloud cloud = spawnLoc.getWorld().spawn(spawnLoc, AreaEffectCloud.class);
+                        cloud.setSource(self);
+                        cloud.setParticle(Particle.DRAGON_BREATH);
+                        cloud.setRadius(3.5f + level * 0.5f);
+                        cloud.setDuration(ticks);
+                        cloud.addCustomEffect(new PotionEffect(PotionEffectType.INSTANT_DAMAGE, 1, level - 1), true);
                     }
 
-                    case "AREA_MINE" -> {
+                    case "MULTI_SHOT" -> {
+                        int count = (parts.length > 1 ? Integer.parseInt(parts[1]) : 2) + (level - 1);
+                        Vector baseDir = self.getEyeLocation().getDirection().normalize();
+                        for (int i = 0; i < count; i++) {
+                            double spread = (i - count / 2.0) * 0.08;
+                            Vector dir = baseDir.clone().add(new Vector(spread, 0.02, -spread)).normalize();
+                            Arrow arrow = self.launchProjectile(Arrow.class, dir.multiply(2.4));
+                            arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+                        }
+                    }
+
+                    // --- BỊ ĐỘNG VÙNG & MÔI TRƯỜNG ---
+                    case "WATER_BUFF" -> {
+                        if (self.isInWaterOrRain() && parts.length >= 4) {
+                            PotionEffectType type = resolvePotionType(parts[1]);
+                            int amp = Math.max(0, (Integer.parseInt(parts[2]) - 1) + (level - 1));
+                            int ticks = Integer.parseInt(parts[3]);
+                            if (type != null) self.addPotionEffect(new PotionEffect(type, ticks, amp, true, false));
+                        }
+                    }
+
+                    case "UNDERGROUND_BUFF" -> {
+                        if (parts.length >= 5) {
+                            double maxY = Double.parseDouble(parts[1]);
+                            if (self.getLocation().getY() <= maxY) {
+                                PotionEffectType type = resolvePotionType(parts[2]);
+                                int amp = Math.max(0, (Integer.parseInt(parts[3]) - 1) + (level - 1));
+                                int ticks = Integer.parseInt(parts[4]);
+                                if (type != null) self.addPotionEffect(new PotionEffect(type, ticks, amp, true, false));
+                            }
+                        }
+                    }
+
+                    case "SCAN_GLOW" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 20.0) + (level - 1) * 5.0;
+                        int ticks = (parts.length > 2 ? Integer.parseInt(parts[2]) : 80);
+                        for (Entity e : self.getWorld().getNearbyEntities(self.getLocation(), rad, rad, rad)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                le.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, ticks, 0, true, false));
+                            }
+                        }
+                    }
+
+                    case "FIRE_AURA" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 3.0) + (level - 1) * 0.7;
+                        int fireTicks = (parts.length > 2 ? Integer.parseInt(parts[2]) : 60);
+                        double dmg = (parts.length > 3 ? Double.parseDouble(parts[3]) : 1.0) * level;
+                        self.getWorld().spawnParticle(Particle.FLAME, self.getLocation().add(0, 0.5, 0), 15, rad * 0.5, 0.2, rad * 0.5, 0.02);
+                        for (Entity e : self.getWorld().getNearbyEntities(self.getLocation(), rad, 3.0, rad)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                le.setFireTicks(fireTicks);
+                                dealExtraDamage(le, dmg, self, null);
+                            }
+                        }
+                    }
+
+                    // --- ĐÀO MỎ & NÔNG NGHIỆP ---
+                    case "TUNNEL_1X2" -> {
+                        int len = (parts.length > 1 ? Integer.parseInt(parts[1]) : 5) + (level - 1) * 2;
+                        Block start = self.getTargetBlockExact(6);
+                        if (start != null) {
+                            BlockFace face = self.getFacing();
+                            miningGuard.add(self.getUniqueId());
+                            try {
+                                for (int i = 0; i < len; i++) {
+                                    Block b1 = start.getRelative(face, i);
+                                    Block b2 = b1.getRelative(BlockFace.UP);
+                                    if (!b1.getType().isAir() && b1.getType() != Material.BEDROCK) b1.breakNaturally(sourceItem);
+                                    if (!b2.getType().isAir() && b2.getType() != Material.BEDROCK) b2.breakNaturally(sourceItem);
+                                }
+                            } finally {
+                                miningGuard.remove(self.getUniqueId());
+                            }
+                        }
+                    }
+
+                    case "MINE_3X3" -> {
                         if (loc == null || loc.getWorld() == null) break;
                         miningGuard.add(self.getUniqueId());
                         try {
@@ -1163,39 +1776,183 @@ public class EnchantManager implements Listener {
                         }
                     }
 
-                    case "REPAIR" -> {
-                        int amount = (parts.length > 1 ? Integer.parseInt(parts[1]) : 5) * level;
-                        if (sourceItem != null && sourceItem.getItemMeta() instanceof Damageable dmgMeta && dmgMeta.hasDamage()) {
-                            dmgMeta.setDamage(Math.max(0, dmgMeta.getDamage() - amount));
-                            sourceItem.setItemMeta(dmgMeta);
+                    case "VEIN_MINE" -> {
+                        if (loc == null || loc.getWorld() == null) break;
+                        int limit = (parts.length > 1 ? Integer.parseInt(parts[1]) : 16) * level;
+                        Block start = loc.getBlock();
+                        Material targetMat = start.getType();
+                        if (!targetMat.name().endsWith("_ORE") && !targetMat.name().endsWith("_LOG")) break;
+
+                        miningGuard.add(self.getUniqueId());
+                        try {
+                            Queue<Block> queue = new ArrayDeque<>();
+                            Set<Block> visited = new HashSet<>();
+                            queue.add(start);
+                            visited.add(start);
+                            int count = 0;
+                            while (!queue.isEmpty() && count < limit) {
+                                Block cur = queue.poll();
+                                if (cur != start) {
+                                    cur.breakNaturally(sourceItem);
+                                }
+                                count++;
+                                for (int dx = -1; dx <= 1; dx++) {
+                                    for (int dy = -1; dy <= 1; dy++) {
+                                        for (int dz = -1; dz <= 1; dz++) {
+                                            Block nb = cur.getRelative(dx, dy, dz);
+                                            if (!visited.contains(nb) && nb.getType() == targetMat) {
+                                                visited.add(nb);
+                                                queue.add(nb);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            miningGuard.remove(self.getUniqueId());
                         }
                     }
 
-                    case "XP_BOOST" -> {
-                        int xp = (parts.length > 1 ? Integer.parseInt(parts[1]) : 10) * level;
+                    case "HARVEST_3X3" -> {
+                        if (loc == null || loc.getWorld() == null) break;
+                        Block center = loc.getBlock();
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
+                                Block b = center.getRelative(dx, 0, dz);
+                                if (b.getBlockData() instanceof org.bukkit.block.data.Ageable ageable) {
+                                    if (ageable.getAge() >= ageable.getMaximumAge()) {
+                                        b.breakNaturally(sourceItem);
+                                        b.setType(b.getType());
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    case "GAMBLE_ORE" -> {
+                        if (breakEvent == null) break;
+                        Material mat = breakEvent.getBlock().getType();
+                        if (!mat.name().endsWith("_ORE") && mat != Material.ANCIENT_DEBRIS) break;
+                        breakEvent.setDropItems(false);
+                        double r = ThreadLocalRandom.current().nextDouble(100.0);
+                        Location dLoc = breakEvent.getBlock().getLocation().add(0.5, 0.5, 0.5);
+                        if (r < 6.0) {
+                            dLoc.getWorld().dropItemNaturally(dLoc, new ItemStack(toOreBlock(mat), 1));
+                            self.sendActionBar(Component.text("🎰 Hên Xui: NỔ HŨ NGUYÊN KHỐI!", NamedTextColor.GOLD, TextDecoration.BOLD));
+                        } else if (r < 26.0) {
+                            dLoc.getWorld().dropItemNaturally(dLoc, new ItemStack(toSmeltedItem(mat), 2));
+                            self.sendActionBar(Component.text("✨ Hên Xui: Ra 2 phôi nung sẵn!", NamedTextColor.GREEN));
+                        } else if (r < 70.0) {
+                            dLoc.getWorld().dropItemNaturally(dLoc, new ItemStack(toSmeltedItem(mat), 1));
+                        } else {
+                            self.sendActionBar(Component.text("💨 Hên Xui: Mất trắng!", NamedTextColor.RED));
+                        }
+                    }
+
+                    case "AUTO_SMELT" -> {
+                        if (breakEvent == null) break;
+                        Material mat = breakEvent.getBlock().getType();
+                        Material smelted = toSmeltedItem(mat);
+                        if (smelted != mat) {
+                            breakEvent.setDropItems(false);
+                            ItemStack drop = new ItemStack(smelted, 1);
+                            if (self.getInventory().firstEmpty() != -1) {
+                                self.getInventory().addItem(drop);
+                            } else {
+                                breakEvent.getBlock().getWorld().dropItemNaturally(breakEvent.getBlock().getLocation(), drop);
+                            }
+                        }
+                    }
+
+                    case "MAGNET" -> {
+                        if (breakEvent == null) break;
+                        Location bLoc = breakEvent.getBlock().getLocation().add(0.5, 0.5, 0.5);
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            for (Entity e : bLoc.getWorld().getNearbyEntities(bLoc, 2.5, 2.5, 2.5)) {
+                                if (e instanceof Item itemEntity) {
+                                    HashMap<Integer, ItemStack> left = self.getInventory().addItem(itemEntity.getItemStack());
+                                    if (left.isEmpty()) itemEntity.remove();
+                                }
+                            }
+                        });
+                    }
+
+                    case "BLOCKIFY" -> {
+                        if (breakEvent == null) break;
+                        double chance = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.15) * level;
+                        Material mat = breakEvent.getBlock().getType();
+                        if (mat.name().endsWith("_ORE") && ThreadLocalRandom.current().nextDouble() < chance) {
+                            breakEvent.setDropItems(false);
+                            breakEvent.getBlock().getWorld().dropItemNaturally(breakEvent.getBlock().getLocation(), new ItemStack(toOreBlock(mat)));
+                        }
+                    }
+
+                    case "MIDAS_TOUCH" -> {
+                        if (breakEvent != null && ThreadLocalRandom.current().nextDouble() < 0.08 * level) {
+                            ItemStack gold = ThreadLocalRandom.current().nextBoolean()
+                                    ? new ItemStack(Material.GOLD_INGOT)
+                                    : new ItemStack(Material.GOLDEN_APPLE);
+                            breakEvent.getBlock().getWorld().dropItemNaturally(breakEvent.getBlock().getLocation(), gold);
+                        }
+                    }
+
+                    case "VAPORIZE_DROP" -> {
+                        double chance = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.20);
+                        if (breakEvent != null && ThreadLocalRandom.current().nextDouble() < chance) {
+                            breakEvent.setDropItems(false);
+                        }
+                    }
+
+                    case "ROT_DROP" -> {
+                        double chance = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.25);
+                        if (breakEvent != null && ThreadLocalRandom.current().nextDouble() < chance) {
+                            breakEvent.setDropItems(false);
+                            breakEvent.getBlock().getWorld().dropItemNaturally(breakEvent.getBlock().getLocation(), new ItemStack(Material.DIRT));
+                        }
+                    }
+
+                    case "DOUBLE_DROP" -> {
+                        double chance = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.20) * level;
+                        if (breakEvent != null && ThreadLocalRandom.current().nextDouble() < chance) {
+                            for (ItemStack drop : breakEvent.getBlock().getDrops(sourceItem)) {
+                                breakEvent.getBlock().getWorld().dropItemNaturally(breakEvent.getBlock().getLocation(), drop);
+                            }
+                        }
+                    }
+
+                    case "EXP_BOOST" -> {
+                        int xp = (parts.length > 1 ? Integer.parseInt(parts[1]) : 2) * level;
                         self.giveExp(xp);
                     }
 
+                    // --- HỒI SINH ---
                     case "REVIVE" -> {
-                        double pct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.5);
-                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
-                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
-                        self.setHealth(Math.min(maxHp, maxHp * pct));
+                        double pct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.50);
+                        AttributeInstance maxHp = self.getAttribute(Attribute.MAX_HEALTH);
+                        if (maxHp != null) {
+                            self.setHealth(Math.min(maxHp.getValue(), maxHp.getValue() * pct));
+                        }
                         self.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 100, 2));
                         self.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 200, 0));
                         self.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, self.getLocation().add(0, 1, 0), 35, 0.5, 0.5, 0.5, 0.2);
                         playSoundSafe(self, "item.totem.use", 1.0f);
                     }
 
-                    case "MULTI_ARROW" -> {
-                        int count = (parts.length > 1 ? Integer.parseInt(parts[1]) : 2) + (level - 1);
-                        Vector baseDir = self.getEyeLocation().getDirection().normalize();
-                        for (int i = 0; i < count; i++) {
-                            double spread = (i - count / 2.0) * 0.08;
-                            Vector dir = baseDir.clone().add(new Vector(spread, 0.02, -spread)).normalize();
-                            Arrow arrow = self.launchProjectile(Arrow.class, dir.multiply(2.4));
-                            arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+                    case "PHOENIX_SHOCKWAVE" -> {
+                        double rad = (parts.length > 1 ? Double.parseDouble(parts[1]) : 10.0);
+                        double dmg = (parts.length > 2 ? Double.parseDouble(parts[2]) : 12.0);
+                        World w = self.getWorld();
+                        w.spawnParticle(Particle.FLAME, self.getLocation().add(0, 1, 0), 90, 2.0, 1.0, 2.0, 0.15);
+                        playSoundSafe(self, "entity.ender_dragon.growl", 1.2f);
+                        for (Entity e : w.getNearbyEntities(self.getLocation(), rad, 5.0, rad)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                Vector push = le.getLocation().toVector().subtract(self.getLocation().toVector());
+                                if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
+                                le.setVelocity(push.setY(0).normalize().multiply(2.0).setY(0.6));
+                                dealExtraDamage(le, dmg, self, null);
+                            }
                         }
+                        self.sendActionBar(Component.text("🔥 [Nguyên Phượng] Phượng Hoàng Niết Bàn Tái Sinh!", NamedTextColor.GOLD, TextDecoration.BOLD));
                     }
 
                     default -> {
@@ -1207,8 +1964,39 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // HÀM XỬ LÝ SÁT THƯƠNG PHỤ & TIỆN ÍCH NỘI BỘ
+    // HÀM TIỆN ÍCH NỘI BỘ
     // =========================================================================
+
+    private Material toSmeltedItem(Material blockMat) {
+        return switch (blockMat) {
+            case IRON_ORE, DEEPSLATE_IRON_ORE -> Material.IRON_INGOT;
+            case GOLD_ORE, DEEPSLATE_GOLD_ORE, NETHER_GOLD_ORE -> Material.GOLD_INGOT;
+            case COPPER_ORE, DEEPSLATE_COPPER_ORE -> Material.COPPER_INGOT;
+            case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> Material.DIAMOND;
+            case EMERALD_ORE, DEEPSLATE_EMERALD_ORE -> Material.EMERALD;
+            case COAL_ORE, DEEPSLATE_COAL_ORE -> Material.COAL;
+            case REDSTONE_ORE, DEEPSLATE_REDSTONE_ORE -> Material.REDSTONE;
+            case LAPIS_ORE, DEEPSLATE_LAPIS_ORE -> Material.LAPIS_LAZULI;
+            case ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP;
+            case COBBLESTONE -> Material.STONE;
+            case SAND, RED_SAND -> Material.GLASS;
+            default -> blockMat;
+        };
+    }
+
+    private Material toOreBlock(Material blockMat) {
+        return switch (blockMat) {
+            case IRON_ORE, DEEPSLATE_IRON_ORE -> Material.IRON_BLOCK;
+            case GOLD_ORE, DEEPSLATE_GOLD_ORE, NETHER_GOLD_ORE -> Material.GOLD_BLOCK;
+            case COPPER_ORE, DEEPSLATE_COPPER_ORE -> Material.COPPER_BLOCK;
+            case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> Material.DIAMOND_BLOCK;
+            case EMERALD_ORE, DEEPSLATE_EMERALD_ORE -> Material.EMERALD_BLOCK;
+            case COAL_ORE, DEEPSLATE_COAL_ORE -> Material.COAL_BLOCK;
+            case REDSTONE_ORE, DEEPSLATE_REDSTONE_ORE -> Material.REDSTONE_BLOCK;
+            case LAPIS_ORE, DEEPSLATE_LAPIS_ORE -> Material.LAPIS_BLOCK;
+            default -> blockMat;
+        };
+    }
 
     private void dealExtraDamage(LivingEntity target, double extraDamage, Player attacker, EntityDamageByEntityEvent currentEvent) {
         if (target == null || !target.isValid() || target.isDead()) return;
@@ -1270,6 +2058,14 @@ public class EnchantManager implements Listener {
         PotionEffectType byReg = Registry.POTION_EFFECT_TYPE.get(key);
         if (byReg != null) return byReg;
         return PotionEffectType.getByName(rawName.toUpperCase());
+    }
+
+    private Particle resolveParticle(String rawName) {
+        try {
+            return Particle.valueOf(rawName.toUpperCase());
+        } catch (Exception e) {
+            return Particle.CRIT;
+        }
     }
 
     private void playSoundSafe(Player player, String soundName, float pitch) {
