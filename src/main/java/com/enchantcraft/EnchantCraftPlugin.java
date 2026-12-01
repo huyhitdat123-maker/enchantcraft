@@ -22,13 +22,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        saveResource("enchants.yml", false);
+        if (!new java.io.File(getDataFolder(), "enchants.yml").exists()) {
+            saveResource("enchants.yml", false);
+        }
 
-        this.enchantManager = new EnchantManager(this);
-        this.enchantManager.loadEnchants();
-
-        this.forbiddenManager = new ForbiddenManager(this);
-        this.centralGuiManager = new CentralGuiManager(this);
+        ensureManagersReady();
 
         if (getCommand("ce") != null) {
             getCommand("ce").setExecutor(centralGuiManager);
@@ -51,6 +49,19 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         getLogger().info("EnchantCraft v1.2.0 da kich hoat thanh cong (Lenh /ce & /ec)!");
     }
 
+    private void ensureManagersReady() {
+        if (this.enchantManager == null) {
+            this.enchantManager = new EnchantManager(this);
+            this.enchantManager.loadEnchants();
+        }
+        if (this.forbiddenManager == null) {
+            this.forbiddenManager = new ForbiddenManager(this);
+        }
+        if (this.centralGuiManager == null) {
+            this.centralGuiManager = new CentralGuiManager(this);
+        }
+    }
+
     @Override
     public void onDisable() {
         saveConfig();
@@ -58,97 +69,115 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) {
-            sender.sendMessage("§cBạn không có quyền sử dụng lệnh /ec!");
-            return true;
-        }
+        try {
+            ensureManagersReady();
 
-        if (args.length == 0) {
-            sender.sendMessage("§eCách dùng lệnh /ec:");
-            sender.sendMessage("§7• §a/ec <mã_sách> [cấp_độ] [người_chơi] §7- Lấy sách theo cấp độ");
-            sender.sendMessage("§7• §a/ec reload §7- Tải lại config.yml và enchants.yml");
-            sender.sendMessage("§7• §a/ec resetforbidden §7- Đặt lại chủ sở hữu 4 sách Cấm Kỵ");
-            return true;
-        }
-
-        String first = args[0].toLowerCase();
-
-        if (first.equals("reload")) {
-            reloadConfig();
-            enchantManager.loadEnchants();
-            sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
-            return true;
-        }
-
-        if (first.equals("resetforbidden")) {
-            for (String fKey : new String[]{"vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"}) {
-                getConfig().set("forbidden." + fKey + ".claimed", false);
-                getConfig().set("forbidden." + fKey + ".owner-uuid", "");
+            if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) {
+                sender.sendMessage("§cBạn không có quyền sử dụng lệnh /ec!");
+                return true;
             }
-            saveConfig();
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                forbiddenManager.updateTabTitle(online);
+
+            if (args.length == 0) {
+                sender.sendMessage("§eCách dùng lệnh /ec:");
+                sender.sendMessage("§7• §a/ec <mã_sách> [cấp_độ] [người_chơi] §7- Lấy sách theo cấp độ");
+                sender.sendMessage("§7• §a/ec reload §7- Tải lại config.yml và enchants.yml");
+                sender.sendMessage("§7• §a/ec resetforbidden §7- Đặt lại chủ sở hữu 4 sách Cấm Kỵ");
+                return true;
             }
-            sender.sendMessage("§4§l[EnchantCraft] §cĐã đặt lại trạng thái vô chủ cho 4 tuyệt học Cấm Kỵ!");
+
+            String first = args[0].toLowerCase();
+
+            if (first.equals("reload")) {
+                reloadConfig();
+                enchantManager.loadEnchants();
+                sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
+                return true;
+            }
+
+            if (first.equals("resetforbidden")) {
+                for (String fKey : new String[]{"vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"}) {
+                    getConfig().set("forbidden." + fKey + ".claimed", false);
+                    getConfig().set("forbidden." + fKey + ".owner-uuid", "");
+                }
+                saveConfig();
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    forbiddenManager.updateTabTitle(online);
+                }
+                sender.sendMessage("§4§l[EnchantCraft] §cĐã đặt lại trạng thái vô chủ cho 4 tuyệt học Cấm Kỵ!");
+                return true;
+            }
+
+            int offset = first.equals("give") ? 1 : 0;
+            if (args.length <= offset) {
+                sender.sendMessage("§cHãy nhập mã sách phù phép! Ví dụ: §e/ec tu_sua 3");
+                return true;
+            }
+
+            String key = args[offset].toLowerCase();
+            CustomEnchant ce = enchantManager.getEnchant(key);
+            if (ce == null) {
+                sender.sendMessage("§cKhông tìm thấy mã sách §e" + key + " §ctrong enchants.yml!");
+                return true;
+            }
+
+            int rawLevel = (args.length > offset + 1) ? parseIntSafe(args[offset + 1], 1) : 1;
+            int safeLevel = Math.min(ce.getMaxLevel(), Math.max(1, rawLevel));
+
+            Player target = (args.length > offset + 2)
+                    ? Bukkit.getPlayer(args[offset + 2])
+                    : (sender instanceof Player p ? p : null);
+
+            if (target == null) {
+                sender.sendMessage("§cKhông tìm thấy người chơi mục tiêu trực tuyến!");
+                return true;
+            }
+
+            ItemStack book = enchantManager.createEnchantBook(key, safeLevel);
+            if (book == null) {
+                sender.sendMessage("§cKhông thể khởi tạo sách cho mã §e" + key + "§c!");
+                return true;
+            }
+
+            target.getInventory().addItem(book);
+            sender.sendMessage("§aĐã trao sách §d" + ce.getDisplayName() + " (Cấp " + safeLevel + "/" + ce.getMaxLevel() + ") §acho §f" + target.getName() + "§a!");
+            return true;
+        } catch (Throwable t) {
+            sender.sendMessage("§c[EnchantCraft Lỗi] " + t.getClass().getSimpleName() + ": " + t.getMessage());
+            t.printStackTrace();
             return true;
         }
-
-        int offset = first.equals("give") ? 1 : 0;
-        if (args.length <= offset) {
-            sender.sendMessage("§cHãy nhập mã sách phù phép! Ví dụ: §e/ec tu_sua 3");
-            return true;
-        }
-
-        String key = args[offset].toLowerCase();
-        CustomEnchant ce = enchantManager.getEnchant(key);
-        if (ce == null) {
-            sender.sendMessage("§cKhông tìm thấy mã sách §e" + key + " §ctrong enchants.yml!");
-            return true;
-        }
-
-        int rawLevel = (args.length > offset + 1) ? parseIntSafe(args[offset + 1], 1) : 1;
-        int safeLevel = Math.min(ce.getMaxLevel(), Math.max(1, rawLevel));
-
-        Player target = (args.length > offset + 2)
-                ? Bukkit.getPlayer(args[offset + 2])
-                : (sender instanceof Player p ? p : null);
-
-        if (target == null) {
-            sender.sendMessage("§cKhông tìm thấy người chơi mục tiêu trực tuyến!");
-            return true;
-        }
-
-        ItemStack book = enchantManager.createEnchantBook(key, safeLevel);
-        target.getInventory().addItem(book);
-        sender.sendMessage("§aĐã trao sách §d" + ce.getDisplayName() + " (Cấp " + safeLevel + "/" + ce.getMaxLevel() + ") §acho §f" + target.getName() + "§a!");
-        return true;
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         List<String> suggestions = new ArrayList<>();
-        if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) return suggestions;
+        try {
+            ensureManagersReady();
+            if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) return suggestions;
 
-        if (args.length == 1) {
-            String prefix = args[0].toLowerCase();
-            for (String sub : List.of("reload", "resetforbidden")) {
-                if (sub.startsWith(prefix)) suggestions.add(sub);
+            if (args.length == 1) {
+                String prefix = args[0].toLowerCase();
+                for (String sub : List.of("reload", "resetforbidden")) {
+                    if (sub.startsWith(prefix)) suggestions.add(sub);
+                }
+                for (CustomEnchant ce : enchantManager.getAllEnchants()) {
+                    if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
+                }
+            } else if (args.length == 2 && !args[0].equalsIgnoreCase("reload") && !args[0].equalsIgnoreCase("resetforbidden")) {
+                CustomEnchant ce = enchantManager.getEnchant(args[0]);
+                int maxLvl = (ce != null) ? ce.getMaxLevel() : 5;
+                for (int i = 1; i <= maxLvl; i++) {
+                    String lvlStr = String.valueOf(i);
+                    if (lvlStr.startsWith(args[1])) suggestions.add(lvlStr);
+                }
+            } else if (args.length == 3) {
+                String prefix = args[2].toLowerCase();
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    if (p.getName().toLowerCase().startsWith(prefix)) suggestions.add(p.getName());
+                }
             }
-            for (CustomEnchant ce : enchantManager.getAllEnchants()) {
-                if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
-            }
-        } else if (args.length == 2 && !args[0].equalsIgnoreCase("reload") && !args[0].equalsIgnoreCase("resetforbidden")) {
-            CustomEnchant ce = enchantManager.getEnchant(args[0]);
-            int maxLvl = (ce != null) ? ce.getMaxLevel() : 5;
-            for (int i = 1; i <= maxLvl; i++) {
-                String lvlStr = String.valueOf(i);
-                if (lvlStr.startsWith(args[1])) suggestions.add(lvlStr);
-            }
-        } else if (args.length == 3) {
-            String prefix = args[2].toLowerCase();
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (p.getName().toLowerCase().startsWith(prefix)) suggestions.add(p.getName());
-            }
+        } catch (Throwable t) {
+            getLogger().warning("Loi TabComplete /ec: " + t.getMessage());
         }
         return suggestions;
     }
