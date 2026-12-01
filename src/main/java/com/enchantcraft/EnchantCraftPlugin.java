@@ -22,8 +22,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        if (!new java.io.File(getDataFolder(), "enchants.yml").exists()) {
-            saveResource("enchants.yml", false);
+        if (getResource("enchants.yml") != null) {
+            saveResource("enchants.yml", true);
         }
 
         ensureManagersReady();
@@ -89,6 +89,9 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
             if (first.equals("reload")) {
                 reloadConfig();
+                if (getResource("enchants.yml") != null) {
+                    saveResource("enchants.yml", true);
+                }
                 enchantManager.loadEnchants();
                 sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
                 return true;
@@ -133,11 +136,6 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             }
 
             ItemStack book = enchantManager.createEnchantBook(key, safeLevel);
-            if (book == null) {
-                sender.sendMessage("§cKhông thể khởi tạo sách cho mã §e" + key + "§c!");
-                return true;
-            }
-
             target.getInventory().addItem(book);
             sender.sendMessage("§aĐã trao sách §d" + ce.getDisplayName() + " (Cấp " + safeLevel + "/" + ce.getMaxLevel() + ") §acho §f" + target.getName() + "§a!");
             return true;
@@ -176,8 +174,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                     if (p.getName().toLowerCase().startsWith(prefix)) suggestions.add(p.getName());
                 }
             }
-        } catch (Throwable t) {
-            getLogger().warning("Loi TabComplete /ec: " + t.getMessage());
+        } catch (Throwable ignored) {
         }
         return suggestions;
     }
