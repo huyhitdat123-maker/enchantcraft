@@ -24,7 +24,6 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class ForbiddenManager implements Listener {
 
@@ -162,7 +161,7 @@ public class ForbiddenManager implements Listener {
     // VẠN KIẾM TRIỀU LAI (100 KIẾM BAY LẦN LƯỢT, TỐC ĐỘ CAO, SÁT THƯƠNG LỚN)
     // =========================================================================
 
-    public void triggerMyriadSwordsShulker(Player caster, LivingEntity target) {
+    public void triggerMyriadSwordsShulker(Player caster, LivingEntity initialTarget) {
         World world = caster.getWorld();
         Location eye = caster.getEyeLocation();
         NamespacedKey bulletKey = new NamespacedKey(plugin, "myriad_sword_bullet");
@@ -171,14 +170,20 @@ public class ForbiddenManager implements Listener {
         caster.playSound(eye, Sound.ENTITY_ILLUSIONER_CAST_SPELL, 1.2f, 1.5f);
         caster.sendActionBar(Component.text("⚔ [Cấm Kỵ] VẠN KIẾM TRIỀU LAI (100 KIẾM)!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
 
+        final LivingEntity[] currentTarget = new LivingEntity[]{initialTarget};
+
         new BukkitRunnable() {
             int spawned = 0;
 
             @Override
             public void run() {
-                if (!caster.isOnline() || !target.isValid() || target.isDead() || spawned >= 100) {
+                if (!caster.isOnline() || spawned >= 100) {
                     cancel();
                     return;
+                }
+
+                if (currentTarget[0] == null || !currentTarget[0].isValid() || currentTarget[0].isDead()) {
+                    currentTarget[0] = findNextTarget(caster, 28.0);
                 }
 
                 Vector forward = caster.getLocation().getDirection().setY(0);
@@ -187,30 +192,36 @@ public class ForbiddenManager implements Listener {
                 Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
 
                 for (int i = 0; i < 2 && spawned < 100; i++) {
-                    double angle = (spawned % 20) * (Math.PI / 19.0);
-                    double side = Math.cos(angle) * 2.8;
-                    double height = 1.4 + Math.sin(angle) * 2.2;
+                    double angle = (spawned % 25) * (Math.PI / 24.0);
+                    double side = Math.cos(angle) * 3.0;
+                    double height = 1.5 + Math.sin(angle) * 2.4;
 
                     Location spawnLoc = caster.getLocation()
                             .add(right.clone().multiply(side))
-                            .subtract(forward.clone().multiply(0.6))
+                            .subtract(forward.clone().multiply(0.5))
                             .add(0, height, 0);
 
                     ShulkerBullet bullet = world.spawn(spawnLoc, ShulkerBullet.class);
                     bullet.setShooter(caster);
-                    bullet.setTarget(target);
                     bullet.getPersistentDataContainer().set(bulletKey, PersistentDataType.BYTE, (byte) 1);
 
-                    Vector launchDir = target.getEyeLocation().toVector().subtract(spawnLoc.toVector()).normalize();
-                    bullet.setVelocity(launchDir.multiply(1.95));
+                    Vector launchDir;
+                    if (currentTarget[0] != null && currentTarget[0].isValid() && !currentTarget[0].isDead()) {
+                        bullet.setTarget(currentTarget[0]);
+                        launchDir = currentTarget[0].getEyeLocation().toVector().subtract(spawnLoc.toVector()).normalize();
+                    } else {
+                        launchDir = caster.getEyeLocation().getDirection().normalize();
+                    }
+
+                    bullet.setVelocity(launchDir.multiply(1.3));
                     activeBullets.add(bullet);
 
                     world.spawnParticle(Particle.SWEEP_ATTACK, spawnLoc, 1, 0, 0, 0, 0);
                     spawned++;
                 }
 
-                if (spawned % 4 == 0) {
-                    caster.playSound(caster.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 1.7f);
+                if (spawned % 6 == 0) {
+                    caster.playSound(caster.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 1.6f);
                 }
             }
         }.runTaskTimer(plugin, 0L, 1L);
@@ -221,23 +232,51 @@ public class ForbiddenManager implements Listener {
             @Override
             public void run() {
                 activeBullets.removeIf(b -> !b.isValid() || b.isDead());
-                if (activeBullets.isEmpty() || !target.isValid() || target.isDead() || life > 120) {
+                if (activeBullets.isEmpty() || life > 110) {
                     activeBullets.forEach(Entity::remove);
                     cancel();
                     return;
                 }
 
-                Location aim = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+                if (currentTarget[0] == null || !currentTarget[0].isValid() || currentTarget[0].isDead()) {
+                    currentTarget[0] = findNextTarget(caster, 28.0);
+                }
+
+                LivingEntity target = currentTarget[0];
                 for (ShulkerBullet b : activeBullets) {
-                    Vector dir = aim.toVector().subtract(b.getLocation().toVector());
-                    if (dir.lengthSquared() > 0.01) {
-                        b.setVelocity(dir.normalize().multiply(1.95));
+                    if (target != null && target.isValid() && !target.isDead()) {
+                        b.setTarget(target);
+                        Location aim = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+                        Vector dir = aim.toVector().subtract(b.getLocation().toVector());
+                        if (dir.lengthSquared() > 0.01) {
+                            b.setVelocity(dir.normalize().multiply(1.3));
+                        }
+                    } else {
+                        Vector vel = b.getVelocity();
+                        if (vel.lengthSquared() > 0.01) {
+                            b.setVelocity(vel.normalize().multiply(1.3));
+                        }
                     }
                     b.getWorld().spawnParticle(Particle.END_ROD, b.getLocation(), 1, 0, 0, 0, 0);
                 }
                 life++;
             }
         }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private LivingEntity findNextTarget(Player caster, double radius) {
+        LivingEntity nearest = null;
+        double minDist = radius * radius;
+        for (Entity e : caster.getWorld().getNearbyEntities(caster.getLocation(), radius, radius, radius)) {
+            if (e instanceof LivingEntity le && le != caster && !le.isDead()) {
+                double d = le.getLocation().distanceSquared(caster.getLocation());
+                if (d < minDist) {
+                    minDist = d;
+                    nearest = le;
+                }
+            }
+        }
+        return nearest;
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -251,7 +290,7 @@ public class ForbiddenManager implements Listener {
             return;
         }
 
-        event.setDamage(6.0);
+        event.setDamage(5.5);
         if (event.getEntity() instanceof LivingEntity le) {
             le.removePotionEffect(PotionEffectType.LEVITATION);
             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -274,24 +313,29 @@ public class ForbiddenManager implements Listener {
 
         String causeKey = event.getCause().name();
         if (event instanceof EntityDamageByEntityEvent byEntity) {
-            causeKey = byEntity.getDamager().getType().name();
+            Entity damager = byEntity.getDamager();
+            if (damager instanceof Projectile proj && proj.getShooter() instanceof Entity shooter) {
+                causeKey = shooter.getType().name();
+            } else {
+                causeKey = damager.getType().name();
+            }
         }
 
         Map<String, Integer> playerMap = adaptCounts.computeIfAbsent(victim.getUniqueId(), k -> new HashMap<>());
         int hits = playerMap.getOrDefault(causeKey, 0);
 
         if (hits > 0) {
-            double reduction = Math.min(0.90, hits * 0.18);
+            double reduction = Math.min(0.90, hits * 0.20);
             event.setDamage(event.getDamage() * (1.0 - reduction));
         }
 
         int nextHits = Math.min(5, hits + 1);
         playerMap.put(causeKey, nextHits);
 
-        victim.getWorld().spawnParticle(Particle.WAX_ON, victim.getLocation().add(0, 2.2, 0), 8, 0.3, 0.1, 0.3, 0);
-        victim.playSound(victim.getLocation(), Sound.BLOCK_ANVIL_PLACE, 0.5f, 1.6f + nextHits * 0.1f);
-        int pct = (int) Math.round(Math.min(90.0, nextHits * 18.0));
-        victim.sendActionBar(Component.text("☸ [Thích Nghi] Bánh xe xoay chuyển - Kháng " + causeKey + ": " + pct + "%", NamedTextColor.GOLD));
+        victim.getWorld().spawnParticle(Particle.WAX_ON, victim.getLocation().add(0, 2.2, 0), 10, 0.35, 0.15, 0.35, 0);
+        victim.playSound(victim.getLocation(), Sound.BLOCK_ANVIL_PLACE, 0.6f, 1.5f + nextHits * 0.1f);
+        int pct = (int) Math.round(Math.min(90.0, nextHits * 20.0));
+        victim.sendActionBar(Component.text("☸ [Thích Nghi] Bánh xe xoay chuyển - Kháng " + causeKey + ": " + pct + "%", NamedTextColor.GOLD, TextDecoration.BOLD));
     }
 
     // =========================================================================
