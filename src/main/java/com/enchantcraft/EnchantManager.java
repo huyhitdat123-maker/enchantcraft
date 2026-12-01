@@ -21,13 +21,17 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -96,8 +100,8 @@ public class EnchantManager implements Listener {
         gachaTiers.clear();
 
         File file = new File(plugin.getDataFolder(), "enchants.yml");
-        if (!file.exists()) {
-            plugin.saveResource("enchants.yml", false);
+        if (!file.exists() && plugin.getResource("enchants.yml") != null) {
+            plugin.saveResource("enchants.yml", true);
         }
         FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
 
@@ -243,7 +247,7 @@ public class EnchantManager implements Listener {
             lore.add("§4★ Tuyệt học độc bản toàn máy chủ");
             lore.add("§a✔ Được bảo vệ không nổ trang bị khi ép");
         } else {
-            lore.add("§e▶ Chuột phải vào trang bị trong túi đồ để ép");
+            lore.add("§e▶ Chuột phải vào trang bị (hoặc dùng Cái Đe) để ép");
         }
         meta.setLore(lore);
         meta.addEnchant(Enchantment.UNBREAKING, 1, true);
@@ -460,18 +464,14 @@ public class EnchantManager implements Listener {
         }
 
         if (validPool.isEmpty()) {
-            player.sendMessage(Component.text("Hiện không còn cuốn sách khả dụng nào trong gói quay này (các sách Cấm Kỵ có thể đã có chủ)!", NamedTextColor.RED));
+            player.sendMessage(Component.text("Hiện không còn cuốn sách khả dụng nào trong gói quay này!", NamedTextColor.RED));
             return;
         }
 
         String chosenEnchantId = validPool.get(ThreadLocalRandom.current().nextInt(validPool.size()));
         CustomEnchant chosenEnchant = getEnchant(chosenEnchantId);
-        if (chosenEnchant == null) {
-            player.sendMessage(Component.text("Gói quay này chưa có phù phép hợp lệ trong enchants.yml!", NamedTextColor.RED));
-            return;
-        }
+        if (chosenEnchant == null) return;
 
-        // Quay ngẫu nhiên cấp độ từ 1 đến cấp tối đa của sách
         int rolledLevel = (chosenEnchant.getMaxLevel() > 1)
                 ? ThreadLocalRandom.current().nextInt(1, chosenEnchant.getMaxLevel() + 1)
                 : 1;
@@ -508,7 +508,7 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // ÉP SÁCH VÀO TRANG BỊ (TỈ LỆ 50% / 30% / 20%)
+    // ÉP SÁCH VÀO TRANG BỊ (TÚI ĐỒ + CÁI ĐE ANVIL)
     // =========================================================================
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -554,16 +554,19 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        // Tiêu hao 1 cuốn sách
         if (cursor.getAmount() > 1) {
             cursor.setAmount(cursor.getAmount() - 1);
+            event.getView().setCursor(cursor);
         } else {
             event.getView().setCursor(null);
         }
 
-        // Sách Cấm Kỵ luôn thành công và không làm vỡ đồ
+        ItemStack resultItem = target.clone();
+
         if (isForbidden || !plugin.getConfig().getBoolean("apply-chance.enabled", true)) {
-            applyEnchant(target, id, level);
+            applyEnchant(resultItem, id, level);
+            event.setCurrentItem(resultItem);
+            player.updateInventory();
             if (isForbidden) {
                 plugin.getForbiddenManager().claimForbidden(player, id);
             }
@@ -577,19 +580,49 @@ public class EnchantManager implements Listener {
         double roll = ThreadLocalRandom.current().nextDouble(0.0, 100.0);
 
         if (roll < successChance) {
-            applyEnchant(target, id, level);
+            applyEnchant(resultItem, id, level);
+            event.setCurrentItem(resultItem);
+            player.updateInventory();
             playSoundSafe(player, "block.enchantment_table.use", 1.3f);
             player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, player.getLocation().add(0, 1, 0), 15, 0.4, 0.4, 0.4, 0.1);
             player.sendMessage("§a✔ Ép thành công §d" + formatEnchantTitle(ce, level) + " §alên trang bị!");
         } else if (roll < successChance + keepChance) {
+            player.updateInventory();
             playSoundSafe(player, "block.anvil.land", 0.8f);
             player.sendMessage("§e✖ Ép thất bại! Cuốn sách đã tan biến nhưng trang bị vẫn an toàn.");
         } else {
             event.setCurrentItem(null);
+            player.updateInventory();
             playSoundSafe(player, "entity.item.break", 0.7f);
             player.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, player.getLocation().add(0, 1, 0), 1, 0, 0, 0, 0);
             player.sendMessage("§4☠ QUÁ TẢI NĂNG LƯỢNG! Sách tan biến và trang bị đã bị phá hủy hoàn toàn!");
         }
+    }
+
+    @EventHandler
+    public void onPrepareAnvil(PrepareAnvilEvent event) {
+        AnvilInventory inv = event.getInventory();
+        ItemStack first = inv.getFirstItem();
+        ItemStack second = inv.getSecondItem();
+        if (first == null || second == null || second.getType() != Material.ENCHANTED_BOOK || !second.hasItemMeta()) return;
+
+        String rawBook = second.getItemMeta().getPersistentDataContainer().get(bookDataKey, PersistentDataType.STRING);
+        if (rawBook == null || !rawBook.contains(":")) return;
+
+        String[] parts = rawBook.split(":");
+        String id = parts[0].toLowerCase();
+        int level = Integer.parseInt(parts[1]);
+
+        CustomEnchant ce = getEnchant(id);
+        if (ce == null || !ce.getTargetType().matches(first.getType())) return;
+
+        Map<String, Integer> current = getItemEnchants(first);
+        if (current.getOrDefault(id, 0) >= level) return;
+        if (!current.containsKey(id) && current.size() >= MAX_ENCHANTS_PER_ITEM) return;
+
+        ItemStack result = first.clone();
+        applyEnchant(result, id, level);
+        event.setResult(result);
     }
 
     // =========================================================================
@@ -598,7 +631,7 @@ public class EnchantManager implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
-        // Xử lý sát thương của TNT Vũ Điệu Nguyên Tử
+        // Sát thương của TNT Vũ Điệu Nguyên Tử
         if (event.getDamager() instanceof TNTPrimed tnt) {
             String casterUuid = tnt.getPersistentDataContainer().get(atomicTntKey, PersistentDataType.STRING);
             if (casterUuid != null) {
@@ -616,29 +649,29 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // Kích hoạt ATTACK
-        Player attacker = null;
-        if (event.getDamager() instanceof Player p) {
-            attacker = p;
-        } else if (event.getDamager() instanceof Projectile proj && proj.getShooter() instanceof Player p) {
-            attacker = p;
+        LivingEntity livingDamager = null;
+        if (event.getDamager() instanceof LivingEntity le) {
+            livingDamager = le;
+        } else if (event.getDamager() instanceof Projectile proj && proj.getShooter() instanceof LivingEntity shooter) {
+            livingDamager = shooter;
         }
 
-        if (attacker != null && event.getEntity() instanceof LivingEntity target && target != attacker) {
+        // Kích hoạt ATTACK (cận chiến hoặc bắn cung)
+        if (livingDamager instanceof Player attacker && event.getEntity() instanceof LivingEntity target && target != attacker) {
             ItemStack weapon = attacker.getInventory().getItemInMainHand();
-            triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.ATTACK, attacker, target, target.getLocation(), event.getDamage());
+            triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.ATTACK, attacker, target, target.getLocation(), event);
         }
 
-        // Kích hoạt DEFEND
-        if (event.getEntity() instanceof Player defender && event.getDamager() instanceof LivingEntity damager) {
+        // Kích hoạt DEFEND (giáp hoặc khiên)
+        if (event.getEntity() instanceof Player defender && livingDamager != null && livingDamager != defender) {
             EntityEquipment eq = defender.getEquipment();
             if (eq != null) {
                 for (ItemStack armor : eq.getArmorContents()) {
-                    triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.DEFEND, defender, damager, defender.getLocation(), event.getDamage());
+                    triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.DEFEND, defender, livingDamager, defender.getLocation(), event);
                 }
                 ItemStack offhand = eq.getItemInOffHand();
                 if (offhand.getType() == Material.SHIELD) {
-                    triggerEnchantsOnItem(offhand, CustomEnchant.TriggerType.DEFEND, defender, damager, defender.getLocation(), event.getDamage());
+                    triggerEnchantsOnItem(offhand, CustomEnchant.TriggerType.DEFEND, defender, livingDamager, defender.getLocation(), event);
                 }
             }
         }
@@ -649,7 +682,7 @@ public class EnchantManager implements Listener {
         Player killer = event.getEntity().getKiller();
         if (killer == null) return;
         ItemStack weapon = killer.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.KILL, killer, event.getEntity(), event.getEntity().getLocation(), 0);
+        triggerEnchantsOnItem(weapon, CustomEnchant.TriggerType.KILL, killer, event.getEntity(), event.getEntity().getLocation(), null);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -657,18 +690,19 @@ public class EnchantManager implements Listener {
         Player player = event.getPlayer();
         if (miningGuard.contains(player.getUniqueId())) return;
         ItemStack tool = player.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(tool, CustomEnchant.TriggerType.MINE, player, null, event.getBlock().getLocation(), 0);
+        triggerEnchantsOnItem(tool, CustomEnchant.TriggerType.MINE, player, null, event.getBlock().getLocation(), null);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onShootBow(EntityShootBowEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         ItemStack bow = event.getBow();
-        triggerEnchantsOnItem(bow, CustomEnchant.TriggerType.SHOOT, player, null, player.getLocation(), 0);
+        triggerEnchantsOnItem(bow, CustomEnchant.TriggerType.SHOOT, player, null, player.getLocation(), null);
     }
 
     @EventHandler
     public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
         Player player = event.getPlayer();
         ItemStack item = event.getItem();
         if (item == null || item.getType().isAir()) return;
@@ -677,7 +711,7 @@ public class EnchantManager implements Listener {
         if (event.getAction().isLeftClick() && item.getType() == Material.FISHING_ROD) {
             int atomicLvl = getEnchantLevel(item, "vu_dieu_nguyen_tu");
             if (atomicLvl > 0 && !isOnCooldown(player, "vu_dieu_nguyen_tu", 30)) {
-                executeActions(List.of("ATOMIC_DANCE:70.0:65"), player, null, player.getLocation(), 0, item, atomicLvl);
+                executeActions(List.of("ATOMIC_DANCE:70.0:68"), player, null, player.getLocation(), null, item, atomicLvl);
             }
         }
 
@@ -685,8 +719,8 @@ public class EnchantManager implements Listener {
             CustomEnchant.TriggerType type = player.isSneaking()
                     ? CustomEnchant.TriggerType.SNEAK_INTERACT
                     : CustomEnchant.TriggerType.INTERACT;
-            LivingEntity aimed = findTargetInSight(player, 24.0);
-            triggerEnchantsOnItem(item, type, player, aimed, player.getLocation(), 0);
+            LivingEntity aimed = findTargetInSight(player, 32.0);
+            triggerEnchantsOnItem(item, type, player, aimed, player.getLocation(), null);
         }
     }
 
@@ -694,14 +728,14 @@ public class EnchantManager implements Listener {
     public void onPlayerSneak(PlayerToggleSneakEvent event) {
         if (!event.isSneaking()) return;
         Player player = event.getPlayer();
-        LivingEntity aimed = findTargetInSight(player, 16.0);
+        LivingEntity aimed = findTargetInSight(player, 20.0);
         EntityEquipment eq = player.getEquipment();
         if (eq != null) {
             for (ItemStack armor : eq.getArmorContents()) {
-                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), 0);
+                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
             }
         }
-        triggerEnchantsOnItem(player.getInventory().getItemInMainHand(), CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), 0);
+        triggerEnchantsOnItem(player.getInventory().getItemInMainHand(), CustomEnchant.TriggerType.SNEAK, player, aimed, player.getLocation(), null);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -709,25 +743,27 @@ public class EnchantManager implements Listener {
         if (event.getState() != PlayerFishEvent.State.CAUGHT_FISH) return;
         Player player = event.getPlayer();
         ItemStack rod = player.getInventory().getItemInMainHand();
-        triggerEnchantsOnItem(rod, CustomEnchant.TriggerType.FISH_REEL, player, null, event.getHook().getLocation(), 0);
+        triggerEnchantsOnItem(rod, CustomEnchant.TriggerType.FISH_REEL, player, null, event.getHook().getLocation(), null);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFatalDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        if (player.getHealth() - event.getFinalDamage() > 0) return;
+        if (player.getHealth() - event.getFinalDamage() > 0.0) return;
 
         EntityEquipment eq = player.getEquipment();
         if (eq == null) return;
         for (ItemStack armor : eq.getArmorContents()) {
+            if (armor == null || armor.getType().isAir()) continue;
             Map<String, Integer> map = getItemEnchants(armor);
             for (Map.Entry<String, Integer> entry : map.entrySet()) {
                 CustomEnchant ce = getEnchant(entry.getKey());
                 if (ce == null || ce.getTriggerType() != CustomEnchant.TriggerType.FATAL_DAMAGE) continue;
                 if (isOnCooldown(player, ce.getId(), ce.getCooldownSeconds())) continue;
 
+                event.setDamage(0.0);
                 event.setCancelled(true);
-                executeActions(ce.getActions(), player, null, player.getLocation(), 0, armor, entry.getValue());
+                executeActions(ce.getActions(), player, null, player.getLocation(), null, armor, entry.getValue());
                 return;
             }
         }
@@ -738,9 +774,9 @@ public class EnchantManager implements Listener {
             EntityEquipment eq = player.getEquipment();
             if (eq == null) continue;
             for (ItemStack armor : eq.getArmorContents()) {
-                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), 0);
+                triggerEnchantsOnItem(armor, CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), null);
             }
-            triggerEnchantsOnItem(eq.getItemInMainHand(), CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), 0);
+            triggerEnchantsOnItem(eq.getItemInMainHand(), CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), null);
         }
     }
 
@@ -757,13 +793,13 @@ public class EnchantManager implements Listener {
             for (Map.Entry<String, Integer> entry : map.entrySet()) {
                 CustomEnchant ce = getEnchant(entry.getKey());
                 if (ce == null || !ce.isActiveSkill() || ce.getId().equals("mat_kiem_soat")) continue;
-                executeActions(ce.getActions(), caster, target, target.getLocation(), 0, item, entry.getValue());
+                executeActions(ce.getActions(), caster, target, target.getLocation(), null, item, entry.getValue());
             }
         }
     }
 
     private void triggerEnchantsOnItem(ItemStack item, CustomEnchant.TriggerType expectedTrigger,
-                                        Player self, LivingEntity target, Location loc, double baseDamage) {
+                                        Player self, LivingEntity target, Location loc, EntityDamageByEntityEvent damageEvent) {
         if (item == null || item.getType().isAir()) return;
         Map<String, Integer> map = getItemEnchants(item);
         if (map.isEmpty()) return;
@@ -772,21 +808,35 @@ public class EnchantManager implements Listener {
             CustomEnchant ce = getEnchant(entry.getKey());
             if (ce == null || ce.getTriggerType() != expectedTrigger) continue;
 
+            boolean needsTarget = ce.getActions().stream().anyMatch(a ->
+                    a.startsWith("MYRIAD_SWORDS") || a.startsWith("VAN_KIEM")
+                            || a.startsWith("PULL") || a.startsWith("KNOCKBACK")
+                            || a.startsWith("TELEPORT_BEHIND")
+            );
+            if (needsTarget && target == null) {
+                self.sendActionBar(Component.text("✖ Hãy ngắm vào mục tiêu để kích hoạt " + ce.getDisplayName() + "!", NamedTextColor.RED));
+                continue;
+            }
+
             int level = entry.getValue();
             double effectiveChance = Math.min(1.0, ce.getChance() + (level - 1) * 0.05);
             if (effectiveChance < 1.0 && ThreadLocalRandom.current().nextDouble() > effectiveChance) continue;
             if (isOnCooldown(self, ce.getId(), ce.getCooldownSeconds())) continue;
 
-            executeActions(ce.getActions(), self, target, loc, baseDamage, item, level);
+            if (expectedTrigger != CustomEnchant.TriggerType.PASSIVE && !isForbiddenEnchant(ce.getId())) {
+                self.sendActionBar(Component.text("✦ Kích hoạt: " + formatEnchantTitle(ce, level), NamedTextColor.AQUA));
+            }
+
+            executeActions(ce.getActions(), self, target, loc, damageEvent, item, level);
         }
     }
 
     // =========================================================================
-    // BỘ THỰC THI HÀNH ĐỘNG CỦA 91 PHÙ PHÉP & 4 TUYỆT HỌC CẤM KỴ
+    // BỘ THỰC THI HÀNH ĐỘNG CỦA 92 PHÙ PHÉP
     // =========================================================================
 
     public void executeActions(List<String> actions, Player self, LivingEntity target,
-                               Location loc, double baseDamage, ItemStack sourceItem, int level) {
+                               Location loc, EntityDamageByEntityEvent damageEvent, ItemStack sourceItem, int level) {
         if (actions == null || actions.isEmpty()) return;
 
         for (String raw : actions) {
@@ -797,41 +847,65 @@ public class EnchantManager implements Listener {
                 switch (cmd) {
                     case "ATOMIC_DANCE" -> {
                         double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 70.0);
-                        int tntCount = (parts.length > 2 ? Integer.parseInt(parts[2]) : 65);
+                        int tntCount = (parts.length > 2 ? Integer.parseInt(parts[2]) : 68);
                         Location center = self.getLocation().clone();
                         World w = center.getWorld();
 
                         playSoundSafe(self, "entity.warden.sonic_boom", 0.6f);
                         playSoundSafe(self, "entity.tnt.primed", 1.0f);
-                        self.sendActionBar(Component.text("☢ [Cấm Kỵ] VŨ ĐIỆU NGUYÊN TỬ: MƯA HỦY DIỆT 70 BLOCK!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+                        self.sendActionBar(Component.text("☢ [Cấm Kỵ] VŨ ĐIỆU NGUYÊN TỬ: " + tntCount + " BOM HẠT NHÂN!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
 
                         for (int i = 0; i < tntCount; i++) {
-                            double angle = ThreadLocalRandom.current().nextDouble(0, Math.PI * 2);
-                            double dist = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
+                            double angle = (2 * Math.PI * i / tntCount) + ThreadLocalRandom.current().nextDouble(-0.15, 0.15);
+                            double rNorm = Math.pow(ThreadLocalRandom.current().nextDouble(), 1.35);
+                            double dist = 4.0 + rNorm * (radius - 4.0);
+
                             double x = center.getX() + Math.cos(angle) * dist;
                             double z = center.getZ() + Math.sin(angle) * dist;
-                            int highestY = w.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z));
-                            double spawnY = Math.max(center.getY() + 32.0, highestY + 32.0);
+                            double spawnY = center.getY() + 20.0 + (i % 4) * 1.2;
 
                             Location dropLoc = new Location(w, x, spawnY, z);
                             TNTPrimed tnt = w.spawn(dropLoc, TNTPrimed.class);
                             tnt.setSource(self);
-                            tnt.setFuseTicks(65);
-                            tnt.setYield(8.0f);
-                            tnt.setIsIncendiary(true);
-                            tnt.setVelocity(new Vector(0, -0.6, 0));
+                            tnt.setFuseTicks(48);
+                            tnt.setYield(7.5f);
+                            tnt.setIsIncendiary(false);
+                            tnt.setVelocity(new Vector(0, -0.45, 0));
                             tnt.getPersistentDataContainer().set(atomicTntKey, PersistentDataType.STRING, self.getUniqueId().toString());
                         }
                     }
 
                     case "MYRIAD_SWORDS", "VAN_KIEM_TRIEU_LAI" -> {
-                        LivingEntity lockTarget = (target != null) ? target : findTargetInSight(self, 28.0);
+                        LivingEntity lockTarget = (target != null) ? target : findTargetInSight(self, 32.0);
                         if (lockTarget != null) {
                             plugin.getForbiddenManager().triggerMyriadSwordsShulker(self, lockTarget);
                         }
                     }
 
                     case "OUT_OF_CONTROL", "MAT_KIEM_SOAT" -> plugin.getForbiddenManager().triggerOutOfControl(self);
+
+                    case "PHOENIX_REBIRTH" -> {
+                        double pct = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.7);
+                        AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
+                        double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
+                        self.setHealth(Math.min(maxHp, maxHp * pct));
+                        self.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 120, 2));
+                        self.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 300, 0));
+                        self.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 160, 2));
+                        World w = self.getWorld();
+                        w.spawnParticle(Particle.FLAME, self.getLocation().add(0, 1, 0), 80, 1.5, 1.0, 1.5, 0.15);
+                        w.spawnParticle(Particle.TOTEM_OF_UNDYING, self.getLocation().add(0, 1, 0), 40, 0.6, 0.6, 0.6, 0.2);
+                        playSoundSafe(self, "entity.ender_dragon.growl", 1.2f);
+                        for (Entity e : w.getNearbyEntities(self.getLocation(), 7.0, 4.0, 7.0)) {
+                            if (e instanceof LivingEntity le && le != self) {
+                                Vector push = le.getLocation().toVector().subtract(self.getLocation().toVector());
+                                if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
+                                le.setVelocity(push.setY(0).normalize().multiply(1.8).setY(0.6));
+                                dealExtraDamage(le, 8.0, self, null);
+                            }
+                        }
+                        self.sendActionBar(Component.text("🔥 [Nguyên Phượng] Phượng Hoàng Niết Bàn Tái Sinh!", NamedTextColor.GOLD, TextDecoration.BOLD));
+                    }
 
                     case "IMMOBILIZE_DISARM", "IMMOBILIZE" -> {
                         int ticks = (parts.length > 1 ? Integer.parseInt(parts[1]) : 40) + (level - 1) * 10;
@@ -843,15 +917,14 @@ public class EnchantManager implements Listener {
                     case "BONUS_DAMAGE", "DAMAGE" -> {
                         double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 3.0) * level;
                         if (target != null && target.isValid()) {
-                            target.damage(dmg);
+                            dealExtraDamage(target, dmg, self, damageEvent);
                         }
                     }
 
                     case "TRUE_DAMAGE" -> {
                         double dmg = (parts.length > 1 ? Double.parseDouble(parts[1]) : 4.0) * level;
                         if (target != null && target.isValid()) {
-                            target.setHealth(Math.max(0.0, target.getHealth() - dmg));
-                            target.damage(0.01);
+                            dealTrueDamage(target, dmg, self);
                         }
                     }
 
@@ -862,7 +935,7 @@ public class EnchantManager implements Listener {
                             AttributeInstance maxHpAttr = target.getAttribute(Attribute.MAX_HEALTH);
                             double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
                             if (target.getHealth() / maxHp <= hpPct) {
-                                target.setHealth(Math.max(0.0, target.getHealth() - bonus));
+                                dealTrueDamage(target, bonus, self);
                                 self.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, level));
                                 self.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 60, level));
                             }
@@ -917,7 +990,7 @@ public class EnchantManager implements Listener {
                                     if (e instanceof LivingEntity le && le != self) {
                                         le.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 40, level));
                                         le.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0));
-                                        le.damage(1.5 * level);
+                                        dealExtraDamage(le, 1.5 * level, self, null);
                                     }
                                 }
                                 ticks += 20;
@@ -946,8 +1019,9 @@ public class EnchantManager implements Listener {
 
                     case "DIVINE_PARRY" -> {
                         double ratio = (parts.length > 1 ? Double.parseDouble(parts[1]) : 0.6) + (level - 1) * 0.15;
-                        if (target != null && target.isValid() && baseDamage > 0) {
-                            target.damage(baseDamage * ratio);
+                        double incoming = (damageEvent != null) ? damageEvent.getDamage() : 4.0;
+                        if (target != null && target.isValid()) {
+                            dealExtraDamage(target, incoming * ratio, self, null);
                             self.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 40, 2));
                             playSoundSafe(self, "item.shield.block", 1.3f);
                         }
@@ -958,6 +1032,7 @@ public class EnchantManager implements Listener {
                         AttributeInstance maxHpAttr = self.getAttribute(Attribute.MAX_HEALTH);
                         double maxHp = maxHpAttr != null ? maxHpAttr.getValue() : 20.0;
                         self.setHealth(Math.min(maxHp, self.getHealth() + amount));
+                        self.getWorld().spawnParticle(Particle.HEART, self.getLocation().add(0, 1.5, 0), 4, 0.3, 0.3, 0.3, 0);
                     }
 
                     case "POTION_SELF", "BUFF" -> {
@@ -986,7 +1061,9 @@ public class EnchantManager implements Listener {
                         Location strikeLoc = (target != null) ? target.getLocation() : loc;
                         if (strikeLoc != null && strikeLoc.getWorld() != null) {
                             strikeLoc.getWorld().strikeLightningEffect(strikeLoc);
-                            if (target != null) target.damage(4.0 * level);
+                            if (target != null) {
+                                dealExtraDamage(target, 4.0 * level, self, damageEvent);
+                            }
                         }
                     }
 
@@ -994,7 +1071,13 @@ public class EnchantManager implements Listener {
                         float power = (parts.length > 1 ? Float.parseFloat(parts[1]) : 2.0f) + (level - 1) * 0.5f;
                         Location expLoc = (target != null) ? target.getLocation() : loc;
                         if (expLoc != null && expLoc.getWorld() != null) {
-                            expLoc.getWorld().createExplosion(expLoc, power, false, false, self);
+                            expLoc.getWorld().spawnParticle(Particle.EXPLOSION_EMITTER, expLoc.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
+                            playSoundSafe(self, "entity.generic.explode", 1.1f);
+                            for (Entity e : expLoc.getWorld().getNearbyEntities(expLoc, power + 1.5, power + 1.5, power + 1.5)) {
+                                if (e instanceof LivingEntity le && le != self) {
+                                    dealExtraDamage(le, power * 2.5, self, null);
+                                }
+                            }
                         }
                     }
 
@@ -1082,7 +1165,7 @@ public class EnchantManager implements Listener {
 
                     case "REPAIR" -> {
                         int amount = (parts.length > 1 ? Integer.parseInt(parts[1]) : 5) * level;
-                        if (sourceItem != null && sourceItem.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmgMeta) {
+                        if (sourceItem != null && sourceItem.getItemMeta() instanceof Damageable dmgMeta && dmgMeta.hasDamage()) {
                             dmgMeta.setDamage(Math.max(0, dmgMeta.getDamage() - amount));
                             sourceItem.setItemMeta(dmgMeta);
                         }
@@ -1116,7 +1199,6 @@ public class EnchantManager implements Listener {
                     }
 
                     default -> {
-                        // Bỏ qua các nhãn trang trí không phải lệnh thực thi
                     }
                 }
             } catch (Exception ignored) {
@@ -1125,8 +1207,30 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // HÀM TIỆN ÍCH NỘI BỘ
+    // HÀM XỬ LÝ SÁT THƯƠNG PHỤ & TIỆN ÍCH NỘI BỘ
     // =========================================================================
+
+    private void dealExtraDamage(LivingEntity target, double extraDamage, Player attacker, EntityDamageByEntityEvent currentEvent) {
+        if (target == null || !target.isValid() || target.isDead()) return;
+        if (currentEvent != null && currentEvent.getEntity().equals(target)) {
+            currentEvent.setDamage(currentEvent.getDamage() + extraDamage);
+        } else {
+            target.setNoDamageTicks(0);
+            target.damage(extraDamage, attacker);
+        }
+    }
+
+    private void dealTrueDamage(LivingEntity target, double trueDamage, Player attacker) {
+        if (target == null || !target.isValid() || target.isDead()) return;
+        double nextHp = Math.max(0.0, target.getHealth() - trueDamage);
+        if (nextHp <= 0.0) {
+            target.setNoDamageTicks(0);
+            target.damage(9999.0, attacker);
+        } else {
+            target.setHealth(nextHp);
+            target.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR, target.getLocation().add(0, 1.0, 0), 6, 0.3, 0.3, 0.3, 0.1);
+        }
+    }
 
     private boolean isOnCooldown(Player player, String key, int cooldownSeconds) {
         if (cooldownSeconds <= 0) return false;
@@ -1142,17 +1246,20 @@ public class EnchantManager implements Listener {
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         LivingEntity closest = null;
-        double bestDist = maxRange;
+        double bestScore = Double.MAX_VALUE;
 
         for (Entity e : player.getWorld().getNearbyEntities(eye, maxRange, maxRange, maxRange)) {
-            if (!(e instanceof LivingEntity le) || le == player) continue;
+            if (!(e instanceof LivingEntity le) || le == player || le.isDead()) continue;
             Vector toEntity = le.getLocation().add(0, le.getHeight() * 0.5, 0).toVector().subtract(eye.toVector());
             double dist = toEntity.length();
-            if (dist > bestDist || dist < 0.1) continue;
+            if (dist > maxRange || dist < 0.1) continue;
             double angle = dir.angle(toEntity.normalize());
-            if (angle < 0.28) {
-                bestDist = dist;
-                closest = le;
+            if (angle < 0.55) {
+                double score = dist * (1.0 + angle * 2.0);
+                if (score < bestScore) {
+                    bestScore = score;
+                    closest = le;
+                }
             }
         }
         return closest;
