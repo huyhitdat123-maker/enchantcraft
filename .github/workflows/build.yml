@@ -1,0 +1,32 @@
+name: Build EnchantCraft 1.2.0
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Thiết lập Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Biên dịch và đóng gói JAR
+        run: mvn -B clean package --file pom.xml
+
+      - name: Xuất file EnchantCraft-1.2.0.jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnchantCraft-1.2.0
+          path: target/EnchantCraft-1.2.0.jar
