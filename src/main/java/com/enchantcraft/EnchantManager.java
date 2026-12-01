@@ -603,9 +603,10 @@ public class EnchantManager implements Listener {
             event.getView().setCursor(null);
         }
 
-        ItemStack resultItem = target.clone();
+    ItemStack resultItem = target.clone();
+        boolean isOp = player.isOp();
 
-        if (isForbidden || !plugin.getConfig().getBoolean("apply-chance.enabled", true)) {
+        if (isOp || isForbidden || !plugin.getConfig().getBoolean("apply-chance.enabled", true)) {
             applyEnchant(resultItem, id, level);
             event.setCurrentItem(resultItem);
             player.updateInventory();
@@ -613,7 +614,8 @@ public class EnchantManager implements Listener {
                 plugin.getForbiddenManager().claimForbidden(player, id);
             }
             playSoundSafe(player, "block.enchantment_table.use", 1.3f);
-            player.sendMessage("§a✔ Ép thành công §d" + formatEnchantTitle(ce, level) + " §alên trang bị!");
+            String prefix = (isOp && !isForbidden) ? "§a✔ [OP] Ép thành công 100% §d" : "§a✔ Ép thành công §d";
+            player.sendMessage(prefix + formatEnchantTitle(ce, level) + " §alên trang bị!");
             return;
         }
 
