@@ -35,7 +35,10 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.io.File;
 import java.util.*;
@@ -46,6 +49,7 @@ public class EnchantManager implements Listener {
     private final EnchantCraftPlugin plugin;
 
     private final Map<String, CustomEnchant> enchants = new LinkedHashMap<>();
+    private final Map<String, String> enchantTierMap = new HashMap<>();
     private final Set<String> forbiddenIds = new HashSet<>(Set.of(
             "vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"
     ));
@@ -56,7 +60,7 @@ public class EnchantManager implements Listener {
     private final Map<UUID, List<ItemStack>> soulboundPending = new HashMap<>();
     private final Map<UUID, Long> turtleInvulnUntil = new HashMap<>();
 
-    // Trạng thái các phù phép mới
+    // Trạng thái các phù phép đặc biệt
     private final Map<UUID, Long> stunnedUntil = new HashMap<>();
     private final Map<UUID, Long> cloudFlightUntil = new HashMap<>();
     private final Map<UUID, Long> cloudFallSafeUntil = new HashMap<>();
@@ -106,11 +110,12 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // TẢI DỮ LIỆU TỪ ENCHANTS.YML
+    // TẢI DỮ LIỆU TỪ ENCHANTS.YML & ĐỒNG BỘ CUSTOM MODEL DATA RSP
     // =========================================================================
 
     public void loadEnchants() {
         enchants.clear();
+        enchantTierMap.clear();
         gachaTiers.clear();
 
         File file = new File(plugin.getDataFolder(), "enchants.yml");
@@ -162,6 +167,7 @@ public class EnchantManager implements Listener {
             for (String tierKey : tiersSec.getKeys(false)) {
                 ConfigurationSection t = tiersSec.getConfigurationSection(tierKey);
                 if (t == null) continue;
+                String tierId = tierKey.toLowerCase();
                 String name = t.getString("display_name", "&fGói " + tierKey);
                 Material icon = Material.matchMaterial(t.getString("icon", "ENCHANTED_BOOK").toUpperCase());
                 if (icon == null) icon = Material.ENCHANTED_BOOK;
@@ -172,12 +178,41 @@ public class EnchantManager implements Listener {
                 List<String> pool = t.getStringList("pool");
                 if (pool.isEmpty()) pool = t.getStringList("enchants");
 
-                gachaTiers.put(tierKey.toLowerCase(), new GachaTier(
-                        tierKey.toLowerCase(), name, icon, slot, cost, broadcast, lore, pool
+                for (String entry : pool) {
+                    if (!entry.startsWith("TIER:")) {
+                        enchantTierMap.put(entry.toLowerCase(), tierId);
+                    }
+                }
+
+                gachaTiers.put(tierId, new GachaTier(
+                        tierId, name, icon, slot, cost, broadcast, lore, pool
                 ));
                 defaultSlot++;
             }
         }
+    }
+
+    private int resolveBookCustomModelData(String id) {
+        if (id == null) return 1001;
+        String key = id.toLowerCase();
+        return switch (key) {
+            case "vu_dieu_nguyen_tu" -> 2001;
+            case "van_kiem_trieu_lai" -> 2002;
+            case "thich_nghi" -> 2003;
+            case "mat_kiem_soat" -> 2004;
+            default -> {
+                String tier = enchantTierMap.getOrDefault(key, "thuong");
+                yield switch (tier) {
+                    case "hiem" -> 1002;
+                    case "su_thi" -> 1003;
+                    case "huyen_thoai" -> 1004;
+                    case "truyen_thuyet" -> 1005;
+                    case "vo_song" -> 1006;
+                    case "thuong_co" -> 1007;
+                    default -> 1001;
+                };
+            }
+        };
     }
 
     // =========================================================================
@@ -240,6 +275,9 @@ public class EnchantManager implements Listener {
         meta.setLore(lore);
         meta.addEnchant(Enchantment.UNBREAKING, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+
+        // Ánh xạ model sách trong EnchantCraft-RSP.zip
+        meta.setCustomModelData(resolveBookCustomModelData(ce.getId()));
 
         meta.getPersistentDataContainer().set(bookDataKey, PersistentDataType.STRING, ce.getId() + ":" + safeLevel);
         book.setItemMeta(meta);
@@ -550,7 +588,7 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // ÉP SÁCH VÀO TRANG BỊ (TÚI ĐỒ + CÁI ĐE ANVIL)
+    // ÉP SÁCH VÀO TRANG BỊ (OP 100% + TÚI ĐỒ + CÁI ĐE ANVIL)
     // =========================================================================
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -603,7 +641,7 @@ public class EnchantManager implements Listener {
             event.getView().setCursor(null);
         }
 
-    ItemStack resultItem = target.clone();
+        ItemStack resultItem = target.clone();
         boolean isOp = player.isOp();
 
         if (isOp || isForbidden || !plugin.getConfig().getBoolean("apply-chance.enabled", true)) {
@@ -792,13 +830,12 @@ public class EnchantManager implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
-        // 0. Người bị Định Thân Thuật không thể tấn công
         if (event.getDamager() instanceof LivingEntity attackerLiving && isStunned(attackerLiving.getUniqueId())) {
             event.setCancelled(true);
             return;
         }
 
-        // 1. TNT Vũ Điệu Nguyên Tử (90 quả)
+        // 1. TNT Vũ Điệu Nguyên Tử (120 quả)
         if (event.getDamager() instanceof TNTPrimed tnt) {
             String casterUuid = tnt.getPersistentDataContainer().get(atomicTntKey, PersistentDataType.STRING);
             if (casterUuid != null) {
@@ -806,7 +843,7 @@ public class EnchantManager implements Listener {
                     event.setCancelled(true);
                     return;
                 }
-                event.setDamage(event.getDamage() * 3.5);
+                event.setDamage(event.getDamage() * 4.0);
                 if (event.getEntity() instanceof LivingEntity le) {
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         if (le.isValid()) le.setNoDamageTicks(0);
@@ -816,14 +853,13 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // 2. Kết giới Huyền Vũ đang bật
+        // 2. Kết giới Huyền Vũ & Can Môn
         if (event.getEntity() instanceof Player victim) {
             if (System.currentTimeMillis() < turtleInvulnUntil.getOrDefault(victim.getUniqueId(), 0L)) {
                 event.setCancelled(true);
                 victim.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, victim.getLocation().add(0, 1, 0), 8, 0.4, 0.5, 0.4, 0.05);
                 return;
             }
-            // Can Môn đang bật: miễn nhiễm đẩy lùi
             if (isCanMonActive(victim.getUniqueId())) {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (victim.isValid()) victim.setVelocity(new Vector(0, Math.min(0, victim.getVelocity().getY()), 0));
@@ -831,7 +867,7 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // 3. Hộ Thân (bật ngược tên/đạn bay lại)
+        // 3. Hộ Thân
         if (event.getEntity() instanceof Player defender && event.getDamager() instanceof Projectile proj) {
             EntityEquipment eq = defender.getEquipment();
             if (eq != null) {
@@ -890,13 +926,11 @@ public class EnchantManager implements Listener {
     public void onFatalDamageAndFall(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
 
-        // Kết giới Huyền Vũ
         if (System.currentTimeMillis() < turtleInvulnUntil.getOrDefault(player.getUniqueId(), 0L)) {
             event.setCancelled(true);
             return;
         }
 
-        // Khinh Công hoặc Cân Đẩu Vân miễn nhiễm sát thương rơi
         if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
             if (hasArmorEnchant(player, "khinh_cong") || hasArmorEnchant(player, "can_dau_van")
                     || System.currentTimeMillis() < cloudFallSafeUntil.getOrDefault(player.getUniqueId(), 0L)) {
@@ -905,7 +939,6 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // FATAL_DAMAGE (Phượng Hoàng Niết Bàn, Nguyên Phượng)
         if (player.getHealth() - event.getFinalDamage() > 0.0) return;
 
         EntityEquipment eq = player.getEquipment();
@@ -1012,11 +1045,10 @@ public class EnchantManager implements Listener {
 
         ItemStack item = event.getItem();
 
-        // Chuột Trái đặc biệt: Vũ Điệu Nguyên Tử (Cần Câu) & Chu Tước (Cung)
         if (event.getAction().isLeftClick() && item != null && !item.getType().isAir()) {
             int atomicLvl = getEnchantLevel(item, "vu_dieu_nguyen_tu");
             if (atomicLvl > 0 && item.getType() == Material.FISHING_ROD && !isOnCooldown(player, "vu_dieu_nguyen_tu", 30)) {
-                executeActions(List.of("ATOMIC_DANCE:70.0:90"), player, null, player.getLocation(), null, item, atomicLvl);
+                executeActions(List.of("ATOMIC_DANCE:70.0:120"), player, null, player.getLocation(), null, item, atomicLvl);
                 return;
             }
 
@@ -1027,12 +1059,10 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // Chuột Phải kỹ năng chủ động
         if (event.getAction().isRightClick()) {
             double lockRange = getLockOnRange(player);
             LivingEntity aimed = findTargetInSight(player, lockRange);
 
-            // Can Môn (Ngồi + Chuột phải khi mặc áo giáp Can Môn)
             if (player.isSneaking()) {
                 int canMonLvl = getMaxArmorEnchantLevel(player, "can_mon");
                 if (canMonLvl > 0 && !isOnCooldown(player, "can_mon", 20)) {
@@ -1043,7 +1073,6 @@ public class EnchantManager implements Listener {
 
             if (item == null || item.getType().isAir()) return;
 
-            // Kỹ năng chuột phải riêng của Thanh Long & Bạch Hổ
             int thanhLongLvl = getEnchantLevel(item, "thanh_long");
             if (thanhLongLvl > 0 && !isOnCooldown(player, "thanh_long_orb", 5)) {
                 launchThanhLongOrb(player, thanhLongLvl);
@@ -1072,7 +1101,6 @@ public class EnchantManager implements Listener {
         double lockRange = getLockOnRange(player);
         LivingEntity aimed = findTargetInSight(player, lockRange);
 
-        // Cân Đẩu Vân: nếu đang nhảy trên không rồi bấm Shift
         if (!player.isOnGround() && player.getVelocity().getY() > 0.05) {
             int cloudLvl = getMaxArmorEnchantLevel(player, "can_dau_van");
             if (cloudLvl > 0) {
@@ -1130,7 +1158,6 @@ public class EnchantManager implements Listener {
             EntityEquipment eq = player.getEquipment();
             if (eq == null) continue;
 
-            // Can Môn miễn nhiễm hiệu ứng bất lợi trong 8s
             if (isCanMonActive(player.getUniqueId())) {
                 cleanseNegativeEffects(player);
             }
@@ -1151,7 +1178,6 @@ public class EnchantManager implements Listener {
 
             triggerEnchantsOnItem(eq.getItemInMainHand(), CustomEnchant.TriggerType.PASSIVE, player, null, player.getLocation(), null);
 
-            // Kiểm tra hết hạn Cân Đẩu Vân
             Long cloudExpire = cloudFlightUntil.get(player.getUniqueId());
             if (cloudExpire != null && now >= cloudExpire) {
                 cloudFlightUntil.remove(player.getUniqueId());
@@ -1235,24 +1261,72 @@ public class EnchantManager implements Listener {
     }
 
     // =========================================================================
-    // KỸ NĂNG ĐẶC BIỆT CẤM KỴ (VẠN KIẾM TRIỀU LAI), NGŨ THÁNH THÚ & 9 SÁCH MỚI
+    // VẠN KIẾM TRIỀU LAI: KIẾM TRẬN 10 THANH PHI KIẾM 3D & 100 TIA KIẾM KHÍ
     // =========================================================================
 
-    private void triggerShoulderSwordBeams(Player caster, LivingEntity initialTarget) {
-        final int totalBeams = 104;
-        final int beamsPerWave = 4;
-        final int totalWaves = totalBeams / beamsPerWave; // 26 lượt x 4 tia = 104 tia
+    private void triggerCrescentSwordFormation(Player caster, LivingEntity initialTarget) {
+        final int formationCount = 10;
+        final int totalWaves = 10; // 10 đợt x 10 tia = 100 tia kiếm khí
+
+        // Tọa độ 10 điểm tụ kiếm trận đối xứng vòng cung 2 tầng sau lưng & trên đầu (rightOffset, upOffset, backOffset)
+        final double[][] offsets = new double[][]{
+                // Vòng trong (4 điểm)
+                {-1.15, 0.70, -0.55},
+                {-0.75, 1.55, -0.55},
+                {0.75, 1.55, -0.55},
+                {1.15, 0.70, -0.55},
+                // Vòng ngoài (6 điểm)
+                {-1.85, 0.45, -0.75},
+                {-1.65, 1.35, -0.75},
+                {-0.55, 2.25, -0.75},
+                {0.55, 2.25, -0.75},
+                {1.65, 1.35, -0.75},
+                {1.85, 0.45, -0.75}
+        };
+
+        ItemStack flyingSwordVisual = new ItemStack(Material.IRON_SWORD);
+        ItemMeta sMeta = flyingSwordVisual.getItemMeta();
+        if (sMeta != null) {
+            sMeta.setCustomModelData(3001); // Model flying_sword trong EnchantCraft-RSP.zip
+            flyingSwordVisual.setItemMeta(sMeta);
+        }
+
+        List<ItemDisplay> displays = new ArrayList<>();
+        World w = caster.getWorld();
+        Location[] initialSlots = computeFormationLocations(caster, offsets);
+
+        for (int i = 0; i < formationCount; i++) {
+            ItemDisplay disp = w.spawn(initialSlots[i], ItemDisplay.class, d -> {
+                d.setItemStack(flyingSwordVisual);
+                d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                d.setBrightness(new Display.Brightness(15, 15));
+                d.setGlowing(true);
+                d.setGlowColorOverride(Color.AQUA);
+                d.setTeleportDuration(2);
+                d.setTransformation(new Transformation(
+                        new Vector3f(0f, 0f, 0f),
+                        new AxisAngle4f((float) Math.toRadians(90.0), 1f, 0f, 0f),
+                        new Vector3f(1.3f, 1.3f, 1.3f),
+                        new AxisAngle4f(0f, 0f, 1f, 0f)
+                ));
+            });
+            displays.add(disp);
+        }
 
         playSoundSafe(caster, "entity.ender_dragon.growl", 1.5f);
-        caster.sendActionBar(Component.text("⚔ [Cấm Kỵ] VẠN KIẾM TRIỀU LAI: 104 TIA KIẾM KHÍ!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+        caster.sendActionBar(Component.text("⚔ [Cấm Kỵ] VẠN KIẾM TRIỀU LAI: THẬP KIẾM QUY TÔNG!", NamedTextColor.AQUA, TextDecoration.BOLD));
 
         new BukkitRunnable() {
-            int wave = 0;
+            int tick = 0;
+            int wavesFired = 0;
             LivingEntity currentTarget = initialTarget;
 
             @Override
             public void run() {
-                if (!caster.isOnline() || caster.isDead() || wave >= totalWaves) {
+                if (!caster.isOnline() || caster.isDead() || wavesFired >= totalWaves) {
+                    for (ItemDisplay d : displays) {
+                        if (d.isValid()) d.remove();
+                    }
                     cancel();
                     return;
                 }
@@ -1260,43 +1334,66 @@ public class EnchantManager implements Listener {
                 if (currentTarget == null || !currentTarget.isValid() || currentTarget.isDead()) {
                     currentTarget = findNearestEnemy(caster, caster.getLocation(), 40.0);
                     if (currentTarget == null) {
+                        for (ItemDisplay d : displays) {
+                            if (d.isValid()) d.remove();
+                        }
                         cancel();
                         return;
                     }
                 }
 
-                Location base = caster.getLocation().add(0, 1.45, 0);
-                Vector forward = caster.getEyeLocation().getDirection().setY(0);
-                if (forward.lengthSquared() < 0.001) forward = new Vector(1, 0, 0);
-                forward.normalize();
-                Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
+                Location[] slots = computeFormationLocations(caster, offsets);
+                Location targetCenter = currentTarget.getLocation().add(0, currentTarget.getHeight() * 0.5, 0);
 
-                // 4 vị trí xuất phát từ 2 bên vai (2 vai trái, 2 vai phải)
-                Location[] shoulderOrigins = new Location[]{
-                        base.clone().add(right.clone().multiply(-0.90)).add(0, 0.15, 0),
-                        base.clone().add(right.clone().multiply(-1.45)).add(0, 0.45, 0),
-                        base.clone().add(right.clone().multiply(0.90)).add(0, 0.15, 0),
-                        base.clone().add(right.clone().multiply(1.45)).add(0, 0.45, 0)
-                };
-
-                playSoundSafe(caster, "entity.player.attack.sweep", 1.6f);
-
-                for (int i = 0; i < beamsPerWave; i++) {
-                    Location spawnLoc = shoulderOrigins[i];
-                    Vector spread = right.clone().multiply((i < 2 ? -0.35 : 0.35)).add(new Vector(0, 0.25, 0));
-                    launchSingleSwordBeam(caster, spawnLoc, spread, currentTarget);
+                for (int i = 0; i < displays.size(); i++) {
+                    ItemDisplay d = displays.get(i);
+                    if (!d.isValid()) continue;
+                    Location slotLoc = slots[i];
+                    Vector aimVec = targetCenter.toVector().subtract(slotLoc.toVector());
+                    if (aimVec.lengthSquared() > 0.001) {
+                        slotLoc.setDirection(aimVec.normalize());
+                    }
+                    d.teleport(slotLoc);
+                    d.getWorld().spawnParticle(Particle.END_ROD, slotLoc, 1, 0.05, 0.05, 0.05, 0);
                 }
 
-                wave++;
+                // Khai trận 6 tick (0.3s), sau đó cứ 2 tick bắn đồng loạt 10 tia từ 10 kiếm
+                if (tick >= 6 && tick % 2 == 0) {
+                    playSoundSafe(caster, "entity.player.attack.sweep", 1.6f);
+                    for (int i = 0; i < formationCount; i++) {
+                        launchSingleSwordBeam(caster, slots[i].clone(), currentTarget);
+                    }
+                    wavesFired++;
+                }
+
+                tick++;
             }
-        }.runTaskTimer(plugin, 0L, 2L);
+        }.runTaskTimer(plugin, 0L, 1L);
     }
 
-    private void launchSingleSwordBeam(Player caster, Location origin, Vector initialCurve, LivingEntity firstTarget) {
+    private Location[] computeFormationLocations(Player caster, double[][] offsets) {
+        Location base = caster.getLocation().add(0, 0.35, 0);
+        Vector forward = caster.getLocation().getDirection().setY(0);
+        if (forward.lengthSquared() < 0.001) forward = new Vector(1, 0, 0);
+        forward.normalize();
+        Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
+
+        Location[] result = new Location[offsets.length];
+        for (int i = 0; i < offsets.length; i++) {
+            result[i] = base.clone()
+                    .add(right.clone().multiply(offsets[i][0]))
+                    .add(0, offsets[i][1], 0)
+                    .add(forward.clone().multiply(offsets[i][2]));
+        }
+        return result;
+    }
+
+    private void launchSingleSwordBeam(Player caster, Location origin, LivingEntity firstTarget) {
         new BukkitRunnable() {
             Location pos = origin.clone();
             LivingEntity target = firstTarget;
-            Vector vel = caster.getEyeLocation().getDirection().normalize().add(initialCurve).normalize().multiply(2.2);
+            Vector vel = firstTarget.getLocation().add(0, firstTarget.getHeight() * 0.5, 0)
+                    .toVector().subtract(origin.toVector()).normalize().multiply(2.35);
             int ticks = 0;
 
             @Override
@@ -1322,20 +1419,21 @@ public class EnchantManager implements Listener {
                     World w = pos.getWorld();
                     if (w != null) {
                         w.spawnParticle(Particle.SWEEP_ATTACK, aim, 1, 0, 0, 0, 0);
-                        w.spawnParticle(Particle.ELECTRIC_SPARK, aim, 6, 0.2, 0.2, 0.2, 0.1);
+                        w.spawnParticle(Particle.ELECTRIC_SPARK, aim, 5, 0.2, 0.2, 0.2, 0.1);
                     }
                     target.setNoDamageTicks(0);
-                    dealTrueDamage(target, 4.5, caster);
+                    // 100 tia x 1.2 = 120 sát thương chuẩn tối đa (60 tim), không trừ độ bền giáp
+                    dealTrueDamage(target, 1.2, caster);
                     cancel();
                     return;
                 }
 
                 desired.normalize();
-                vel = vel.normalize().multiply(0.55).add(desired.multiply(0.45)).normalize().multiply(2.3);
+                vel = vel.normalize().multiply(0.55).add(desired.multiply(0.45)).normalize().multiply(2.4);
 
                 World w = pos.getWorld();
                 if (w != null) {
-                    for (double step = 0.0; step < 1.0; step += 0.33) {
+                    for (double step = 0.0; step < 1.0; step += 0.34) {
                         Location p = pos.clone().add(vel.clone().multiply(step));
                         w.spawnParticle(Particle.END_ROD, p, 1, 0, 0, 0, 0);
                         w.spawnParticle(Particle.CRIT, p, 1, 0.03, 0.03, 0.03, 0);
@@ -1351,19 +1449,42 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 0L, 1L);
     }
 
+    // =========================================================================
+    // KỸ NĂNG ĐẶC BIỆT KHÁC & BẢO VỆ ĐỘ BỀN GIÁP THƯỢNG CỔ / CẤM KỴ
+    // =========================================================================
+
+    private void safelyShredArmor(LivingEntity target, int shredAmount) {
+        if (target == null || target.getEquipment() == null || shredAmount <= 0) return;
+        for (ItemStack armor : target.getEquipment().getArmorContents()) {
+            if (armor == null || armor.getType().isAir()) continue;
+            if (!(armor.getItemMeta() instanceof Damageable dmg)) continue;
+            int maxDurability = armor.getType().getMaxDurability();
+            if (maxDurability <= 0) continue;
+
+            Map<String, Integer> enchMap = getItemEnchants(armor);
+            boolean isProtectedTier = enchMap.containsKey("nguyen_phuong")
+                    || enchMap.containsKey("tu_thanh")
+                    || enchMap.containsKey("cuu_ngu_chi_ton")
+                    || enchMap.containsKey("thich_nghi")
+                    || enchMap.containsKey("mat_kiem_soat");
+
+            int newDamage = dmg.getDamage() + shredAmount;
+            if (isProtectedTier) {
+                int maxAllowedDamage = Math.max(0, maxDurability - 5);
+                newDamage = Math.min(newDamage, maxAllowedDamage);
+            }
+            dmg.setDamage(newDamage);
+            armor.setItemMeta(dmg);
+        }
+    }
+
     private void applyArmorPierceEffect(Player caster, LivingEntity target, int level, double baseDamage) {
         double pierceRatio = Math.min(1.0, 0.60 + (level - 1) * 0.10);
         double truePart = baseDamage * pierceRatio + (level * 2.5);
         dealTrueDamage(target, truePart, caster);
 
-        if (target.getEquipment() != null) {
-            int shred = 12 * level;
-            for (ItemStack armor : target.getEquipment().getArmorContents()) {
-                if (armor != null && armor.getItemMeta() instanceof Damageable dmg) {
-                    dmg.setDamage(dmg.getDamage() + shred);
-                    armor.setItemMeta(dmg);
-                }
-            }
+        if (!isOnCooldown(caster, "shred_armor_internal", 1)) {
+            safelyShredArmor(target, 2 * level);
         }
         target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1.0, 0), 14, 0.3, 0.3, 0.3, 0.15);
     }
@@ -1407,7 +1528,7 @@ public class EnchantManager implements Listener {
 
     private void activateCanDauVan(Player player, int level) {
         if (isOnCooldown(player, "can_dau_van", 12)) return;
-        int sec = 4 + level; // 5s đến 8s
+        int sec = 4 + level;
         long until = System.currentTimeMillis() + sec * 1000L;
         cloudFlightUntil.put(player.getUniqueId(), until);
         cloudFallSafeUntil.put(player.getUniqueId(), until + 6000L);
@@ -1688,7 +1809,7 @@ public class EnchantManager implements Listener {
                     // --- 4 TUYỆT HỌC CẤM KỴ ---
                     case "ATOMIC_DANCE" -> {
                         double radius = (parts.length > 1 ? Double.parseDouble(parts[1]) : 70.0);
-                        int tntCount = (parts.length > 2 ? Integer.parseInt(parts[2]) : 90);
+                        int tntCount = (parts.length > 2 ? Math.max(120, Integer.parseInt(parts[2])) : 120);
                         Location center = self.getLocation().clone();
                         World w = center.getWorld();
 
@@ -1698,20 +1819,21 @@ public class EnchantManager implements Listener {
 
                         for (int i = 0; i < tntCount; i++) {
                             double angle = (2 * Math.PI * i / tntCount) + ThreadLocalRandom.current().nextDouble(-0.15, 0.15);
-                            double rNorm = Math.pow(ThreadLocalRandom.current().nextDouble(), 1.3);
+                            double rNorm = Math.pow(ThreadLocalRandom.current().nextDouble(), 1.25);
                             double dist = 4.0 + rNorm * (radius - 4.0);
 
                             double x = center.getX() + Math.cos(angle) * dist;
                             double z = center.getZ() + Math.sin(angle) * dist;
-                            double spawnY = center.getY() + 22.0 + (i % 5) * 1.2;
+                            // Thả từ độ cao Y+40 với fuseTicks 45 để nổ chuẩn trên mặt đất
+                            double spawnY = center.getY() + 39.0 + (i % 6) * 1.1;
 
                             Location dropLoc = new Location(w, x, spawnY, z);
                             TNTPrimed tnt = w.spawn(dropLoc, TNTPrimed.class);
                             tnt.setSource(self);
-                            tnt.setFuseTicks(48);
-                            tnt.setYield(9.5f);
+                            tnt.setFuseTicks(45);
+                            tnt.setYield(11.5f);
                             tnt.setIsIncendiary(false);
-                            tnt.setVelocity(new Vector(0, -0.5, 0));
+                            tnt.setVelocity(new Vector(0, -0.35, 0));
                             tnt.getPersistentDataContainer().set(atomicTntKey, PersistentDataType.STRING, self.getUniqueId().toString());
                         }
                     }
@@ -1719,7 +1841,7 @@ public class EnchantManager implements Listener {
                     case "MYRIAD_SWORDS", "VAN_KIEM_TRIEU_LAI" -> {
                         LivingEntity lockTarget = (target != null) ? target : findTargetInSight(self, getLockOnRange(self));
                         if (lockTarget != null) {
-                            triggerShoulderSwordBeams(self, lockTarget);
+                            triggerCrescentSwordFormation(self, lockTarget);
                         }
                     }
 
@@ -2126,14 +2248,9 @@ public class EnchantManager implements Listener {
                     }
 
                     case "SHRED_ARMOR" -> {
-                        int shred = (parts.length > 1 ? Integer.parseInt(parts[1]) : 15) * level;
-                        if (target != null && target.getEquipment() != null) {
-                            for (ItemStack armor : target.getEquipment().getArmorContents()) {
-                                if (armor != null && armor.getItemMeta() instanceof Damageable dmg) {
-                                    dmg.setDamage(dmg.getDamage() + shred);
-                                    armor.setItemMeta(dmg);
-                                }
-                            }
+                        // Đã cân bằng: giảm mạnh mức trừ độ bền (3 x cấp, tối đa 15) + hồi chiêu 1.5s + bảo vệ giáp Thượng Cổ/Cấm Kỵ
+                        if (target != null && !isOnCooldown(self, "shred_armor_internal", 1)) {
+                            safelyShredArmor(target, 3 * level);
                         }
                     }
 
