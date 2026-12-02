@@ -240,23 +240,23 @@ enchants:
   vu_dieu_nguyen_tu:
     display_name: "Vũ Điệu Nguyên Tử"
     target: FISHING_ROD
-    description: "[Cấm Kỵ] Chuột trái cần câu thả 90 quả TNT trong bán kính 70 block rơi từ trên trời nổ cùng lúc (không lửa)"
+    description: "[Cấm Kỵ] Chuột trái cần câu thả 120 quả TNT trong bán kính 70 block rơi từ trên trời nổ cùng lúc (không lửa)"
     trigger: INTERACT
     chance: 1.0
-    cooldown: 30
+    cooldown: 30                 # Thời gian hồi chiêu (giây) - muốn spam nhanh thì giảm xuống 15 hoặc 20
     max_level: 1
     active_skill: true
     forbidden: true
     actions:
-      - "ATOMIC_DANCE:70.0:90"
-
+      - "ATOMIC_DANCE:70.0:120"  # 70.0 = bán kính (block) | 120 = số lượng quả TNT
+      
   van_kiem_trieu_lai:
     display_name: "Vạn Kiếm Triều Lai"
     target: SWORD
-    description: "[Cấm Kỵ] Chuột phải phóng 104 tia kiếm khí từ 2 bên vai (4 tia/lượt) nối đuôi nhau truy đuổi mục tiêu"
+    description: "[Cấm Kỵ] Chuột phải khai mở Kiếm Trận 10 thanh linh kiếm sau lưng, phóng 100 tia kiếm khí truy đuổi mục tiêu"
     trigger: INTERACT
     chance: 1.0
-    cooldown: 25
+    cooldown: 25                 # Thời gian hồi chiêu (giây)
     max_level: 1
     active_skill: true
     forbidden: true
