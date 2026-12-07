@@ -6,6 +6,9 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -13,11 +16,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -28,9 +29,15 @@ import java.util.*;
 public class ForbiddenManager implements Listener {
 
     private final EnchantCraftPlugin plugin;
-    private final Map<UUID, Long> immobilizedUntil = new HashMap<>();
+
+    // Thích Nghi: tối đa 85% (17% x 5 đòn), tự reset về 0% sau 15 giây không nhận sát thương
     private final Map<UUID, Map<String, Integer>> adaptCounts = new HashMap<>();
+    private final Map<UUID, Long> lastDamageTakenTime = new HashMap<>();
+    private static final long ADAPT_RESET_IDLE_MS = 15_000L;
+
+    // Mất Kiểm Soát: hóa điên 8s trong bán kính 30 block
     private final Map<UUID, Long> berserkUntil = new HashMap<>();
+    private final NamespacedKey berserkHealthKey;
 
     private static final List<String> FORBIDDEN_KEYS = List.of(
             "vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"
@@ -38,6 +45,7 @@ public class ForbiddenManager implements Listener {
 
     public ForbiddenManager(EnchantCraftPlugin plugin) {
         this.plugin = plugin;
+        this.berserkHealthKey = new NamespacedKey(plugin, "berserk_max_health");
     }
 
     public boolean isAlreadyClaimed(String enchantId) {
@@ -45,13 +53,14 @@ public class ForbiddenManager implements Listener {
     }
 
     public boolean canHoldForbidden(Player player, String enchantId) {
-        if (player.isOp()) return true;
         String lower = enchantId.toLowerCase();
 
         String ownerUuid = plugin.getConfig().getString("forbidden." + lower + ".owner-uuid", "");
         if (!ownerUuid.isEmpty() && !ownerUuid.equals(player.getUniqueId().toString())) {
-            return false;
+            return player.isOp();
         }
+
+        if (player.isOp()) return true;
 
         for (String key : FORBIDDEN_KEYS) {
             if (key.equals(lower)) continue;
@@ -65,10 +74,28 @@ public class ForbiddenManager implements Listener {
 
     public void claimForbidden(Player player, String enchantId) {
         String lower = enchantId.toLowerCase();
+        String existingOwner = plugin.getConfig().getString("forbidden." + lower + ".owner-uuid", "");
+        // Tránh OP vô tình ghi đè quyền sở hữu của người chơi đang giữ tuyệt học
+        if (player.isOp() && !existingOwner.isEmpty() && !existingOwner.equals(player.getUniqueId().toString())) {
+            return;
+        }
         plugin.getConfig().set("forbidden." + lower + ".claimed", true);
         plugin.getConfig().set("forbidden." + lower + ".owner-uuid", player.getUniqueId().toString());
         plugin.saveConfig();
         updateTabTitle(player);
+    }
+
+    public void releaseForbidden(Player player, String enchantId) {
+        if (enchantId == null) return;
+        String lower = enchantId.toLowerCase();
+        if (!FORBIDDEN_KEYS.contains(lower)) return;
+
+        plugin.getConfig().set("forbidden." + lower + ".claimed", false);
+        plugin.getConfig().set("forbidden." + lower + ".owner-uuid", "");
+        plugin.saveConfig();
+        if (player != null && player.isOnline()) {
+            updateTabTitle(player);
+        }
     }
 
     public String getPlayerForbiddenTitle(Player player) {
@@ -97,9 +124,42 @@ public class ForbiddenManager implements Listener {
         }
     }
 
+    public boolean isBerserk(UUID uuid) {
+        return System.currentTimeMillis() < berserkUntil.getOrDefault(uuid, 0L);
+    }
+
+    public void tickForbiddenStates() {
+        long now = System.currentTimeMillis();
+        Iterator<Map.Entry<UUID, Long>> it = lastDamageTakenTime.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Long> entry = it.next();
+            if (now - entry.getValue() >= ADAPT_RESET_IDLE_MS) {
+                UUID uid = entry.getKey();
+                it.remove();
+                Map<String, Integer> removed = adaptCounts.remove(uid);
+                if (removed != null && !removed.isEmpty()) {
+                    Player p = Bukkit.getPlayer(uid);
+                    if (p != null && p.isOnline()) {
+                        p.sendActionBar(Component.text("☸ [Thích Nghi] Thoát giao tranh — Bánh xe đã đặt lại về 0%", NamedTextColor.GRAY));
+                    }
+                }
+            }
+        }
+    }
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         updateTabTitle(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID uid = event.getPlayer().getUniqueId();
+        berserkUntil.remove(uid);
+        AttributeInstance attr = event.getPlayer().getAttribute(Attribute.MAX_HEALTH);
+        if (attr != null) {
+            attr.removeModifier(berserkHealthKey);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -136,6 +196,9 @@ public class ForbiddenManager implements Listener {
         Player killer = victim.getKiller();
         String victimUuid = victim.getUniqueId().toString();
 
+        adaptCounts.remove(victim.getUniqueId());
+        lastDamageTakenTime.remove(victim.getUniqueId());
+
         for (String key : FORBIDDEN_KEYS) {
             String owner = plugin.getConfig().getString("forbidden." + key + ".owner-uuid", "");
             if (!owner.equals(victimUuid)) continue;
@@ -149,167 +212,28 @@ public class ForbiddenManager implements Listener {
                         .append(Component.text(victim.getName(), NamedTextColor.YELLOW))
                         .append(Component.text("!", NamedTextColor.DARK_RED)));
             } else {
-                plugin.getConfig().set("forbidden." + key + ".claimed", false);
-                plugin.getConfig().set("forbidden." + key + ".owner-uuid", "");
-                plugin.saveConfig();
-                updateTabTitle(victim);
+                releaseForbidden(victim, key);
             }
         }
     }
 
     // =========================================================================
-    // VẠN KIẾM TRIỀU LAI (100 KIẾM BAY LẦN LƯỢT, TỐC ĐỘ CAO, SÁT THƯƠNG LỚN)
-    // =========================================================================
-
-    public void triggerMyriadSwordsShulker(Player caster, LivingEntity initialTarget) {
-        World world = caster.getWorld();
-        Location eye = caster.getEyeLocation();
-        NamespacedKey bulletKey = new NamespacedKey(plugin, "myriad_sword_bullet");
-        List<ShulkerBullet> activeBullets = new ArrayList<>();
-
-        caster.playSound(eye, Sound.ENTITY_ILLUSIONER_CAST_SPELL, 1.2f, 1.5f);
-        caster.sendActionBar(Component.text("⚔ [Cấm Kỵ] VẠN KIẾM TRIỀU LAI (100 KIẾM)!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
-
-        final LivingEntity[] currentTarget = new LivingEntity[]{initialTarget};
-
-        new BukkitRunnable() {
-            int spawned = 0;
-
-            @Override
-            public void run() {
-                if (!caster.isOnline() || spawned >= 100) {
-                    cancel();
-                    return;
-                }
-
-                if (currentTarget[0] == null || !currentTarget[0].isValid() || currentTarget[0].isDead()) {
-                    currentTarget[0] = findNextTarget(caster, 28.0);
-                }
-
-                Vector forward = caster.getLocation().getDirection().setY(0);
-                if (forward.lengthSquared() < 0.01) forward = new Vector(0, 0, 1);
-                forward.normalize();
-                Vector right = new Vector(-forward.getZ(), 0, forward.getX()).normalize();
-
-                for (int i = 0; i < 2 && spawned < 100; i++) {
-                    double angle = (spawned % 25) * (Math.PI / 24.0);
-                    double side = Math.cos(angle) * 3.0;
-                    double height = 1.5 + Math.sin(angle) * 2.4;
-
-                    Location spawnLoc = caster.getLocation()
-                            .add(right.clone().multiply(side))
-                            .subtract(forward.clone().multiply(0.5))
-                            .add(0, height, 0);
-
-                    ShulkerBullet bullet = world.spawn(spawnLoc, ShulkerBullet.class);
-                    bullet.setShooter(caster);
-                    bullet.getPersistentDataContainer().set(bulletKey, PersistentDataType.BYTE, (byte) 1);
-
-                    Vector launchDir;
-                    if (currentTarget[0] != null && currentTarget[0].isValid() && !currentTarget[0].isDead()) {
-                        bullet.setTarget(currentTarget[0]);
-                        launchDir = currentTarget[0].getEyeLocation().toVector().subtract(spawnLoc.toVector()).normalize();
-                    } else {
-                        launchDir = caster.getEyeLocation().getDirection().normalize();
-                    }
-
-                    bullet.setVelocity(launchDir.multiply(1.3));
-                    activeBullets.add(bullet);
-
-                    world.spawnParticle(Particle.SWEEP_ATTACK, spawnLoc, 1, 0, 0, 0, 0);
-                    spawned++;
-                }
-
-                if (spawned % 6 == 0) {
-                    caster.playSound(caster.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 1.6f);
-                }
-            }
-        }.runTaskTimer(plugin, 0L, 1L);
-
-        new BukkitRunnable() {
-            int life = 0;
-
-            @Override
-            public void run() {
-                activeBullets.removeIf(b -> !b.isValid() || b.isDead());
-                if (activeBullets.isEmpty() || life > 110) {
-                    activeBullets.forEach(Entity::remove);
-                    cancel();
-                    return;
-                }
-
-                if (currentTarget[0] == null || !currentTarget[0].isValid() || currentTarget[0].isDead()) {
-                    currentTarget[0] = findNextTarget(caster, 28.0);
-                }
-
-                LivingEntity target = currentTarget[0];
-                for (ShulkerBullet b : activeBullets) {
-                    if (target != null && target.isValid() && !target.isDead()) {
-                        b.setTarget(target);
-                        Location aim = target.getLocation().add(0, target.getHeight() * 0.5, 0);
-                        Vector dir = aim.toVector().subtract(b.getLocation().toVector());
-                        if (dir.lengthSquared() > 0.01) {
-                            b.setVelocity(dir.normalize().multiply(1.3));
-                        }
-                    } else {
-                        Vector vel = b.getVelocity();
-                        if (vel.lengthSquared() > 0.01) {
-                            b.setVelocity(vel.normalize().multiply(1.3));
-                        }
-                    }
-                    b.getWorld().spawnParticle(Particle.END_ROD, b.getLocation(), 1, 0, 0, 0, 0);
-                }
-                life++;
-            }
-        }.runTaskTimer(plugin, 1L, 1L);
-    }
-
-    private LivingEntity findNextTarget(Player caster, double radius) {
-        LivingEntity nearest = null;
-        double minDist = radius * radius;
-        for (Entity e : caster.getWorld().getNearbyEntities(caster.getLocation(), radius, radius, radius)) {
-            if (e instanceof LivingEntity le && le != caster && !le.isDead()) {
-                double d = le.getLocation().distanceSquared(caster.getLocation());
-                if (d < minDist) {
-                    minDist = d;
-                    nearest = le;
-                }
-            }
-        }
-        return nearest;
-    }
-
-    @EventHandler(priority = EventPriority.HIGH)
-    public void onMyriadSwordHit(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof ShulkerBullet bullet)) return;
-        NamespacedKey bulletKey = new NamespacedKey(plugin, "myriad_sword_bullet");
-        if (!bullet.getPersistentDataContainer().has(bulletKey, PersistentDataType.BYTE)) return;
-
-        if (bullet.getShooter() instanceof Player shooter && event.getEntity().equals(shooter)) {
-            event.setCancelled(true);
-            return;
-        }
-
-        event.setDamage(5.5);
-        if (event.getEntity() instanceof LivingEntity le) {
-            le.removePotionEffect(PotionEffectType.LEVITATION);
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (le.isValid()) {
-                    le.setNoDamageTicks(0);
-                    le.removePotionEffect(PotionEffectType.LEVITATION);
-                }
-            });
-        }
-    }
-
-    // =========================================================================
-    // THÍCH NGHI
+    // THÍCH NGHI: GIẢM TỐI ĐA 85% (17% x 5), RESET VỀ 0% NẾU NGỪNG NHẬN SÁT THƯƠNG
     // =========================================================================
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onAdaptDefense(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
         if (!plugin.getEnchantManager().hasArmorEnchant(victim, "thich_nghi")) return;
+        if (!canHoldForbidden(victim, "thich_nghi")) return;
+
+        long now = System.currentTimeMillis();
+        UUID uid = victim.getUniqueId();
+        long prevTime = lastDamageTakenTime.getOrDefault(uid, 0L);
+        if (prevTime > 0L && now - prevTime >= ADAPT_RESET_IDLE_MS) {
+            adaptCounts.remove(uid);
+        }
+        lastDamageTakenTime.put(uid, now);
 
         String causeKey = event.getCause().name();
         if (event instanceof EntityDamageByEntityEvent byEntity) {
@@ -321,11 +245,11 @@ public class ForbiddenManager implements Listener {
             }
         }
 
-        Map<String, Integer> playerMap = adaptCounts.computeIfAbsent(victim.getUniqueId(), k -> new HashMap<>());
+        Map<String, Integer> playerMap = adaptCounts.computeIfAbsent(uid, k -> new HashMap<>());
         int hits = playerMap.getOrDefault(causeKey, 0);
 
         if (hits > 0) {
-            double reduction = Math.min(0.90, hits * 0.20);
+            double reduction = Math.min(0.85, hits * 0.17);
             event.setDamage(event.getDamage() * (1.0 - reduction));
         }
 
@@ -334,26 +258,37 @@ public class ForbiddenManager implements Listener {
 
         victim.getWorld().spawnParticle(Particle.WAX_ON, victim.getLocation().add(0, 2.2, 0), 10, 0.35, 0.15, 0.35, 0);
         victim.playSound(victim.getLocation(), Sound.BLOCK_ANVIL_PLACE, 0.6f, 1.5f + nextHits * 0.1f);
-        int pct = (int) Math.round(Math.min(90.0, nextHits * 20.0));
+        int pct = (int) Math.round(Math.min(85.0, nextHits * 17.0));
         victim.sendActionBar(Component.text("☸ [Thích Nghi] Bánh xe xoay chuyển - Kháng " + causeKey + ": " + pct + "%", NamedTextColor.GOLD, TextDecoration.BOLD));
     }
 
     // =========================================================================
-    // MẤT KIỂM SOÁT
+    // MẤT KIỂM SOÁT: MẤT QUYỀN ĐIỀU KHIỂN, TỰ TRUY SÁT MỌI SINH VẬT TRONG 30 BLOCK
     // =========================================================================
 
     public void triggerOutOfControl(Player caster) {
         UUID uuid = caster.getUniqueId();
-        if (System.currentTimeMillis() < berserkUntil.getOrDefault(uuid, 0L)) return;
+        if (!canHoldForbidden(caster, "mat_kiem_soat")) return;
+        if (isBerserk(uuid)) return;
 
         int durationSec = 8;
         berserkUntil.put(uuid, System.currentTimeMillis() + durationSec * 1000L);
 
+        // Buff sát thương, kháng cự, tốc độ và buff máu tối đa (+10 tim = 20 HP)
         caster.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, durationSec * 20, 3));
-        caster.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, durationSec * 20, 2));
         caster.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, durationSec * 20, 2));
+        caster.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, durationSec * 20, 1));
+        caster.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, durationSec * 20, 2));
+
+        AttributeInstance maxHpAttr = caster.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHpAttr != null) {
+            maxHpAttr.removeModifier(berserkHealthKey);
+            maxHpAttr.addModifier(new AttributeModifier(berserkHealthKey, 20.0, AttributeModifier.Operation.ADD_NUMBER));
+            caster.setHealth(Math.min(maxHpAttr.getValue(), caster.getHealth() + 20.0));
+        }
+
         caster.playSound(caster.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 0.8f);
-        caster.sendActionBar(Component.text("☣ [Cấm Kỵ] MẤT KIỂM SOÁT! Bộc phát toàn bộ kỹ năng chủ động!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+        caster.sendActionBar(Component.text("☣ [Cấm Kỵ] MẤT KIỂM SOÁT! Bộc phát bản năng cuồng sát 30 block!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
 
         new BukkitRunnable() {
             int ticks = 0;
@@ -362,54 +297,97 @@ public class ForbiddenManager implements Listener {
             public void run() {
                 if (!caster.isOnline() || caster.isDead() || ticks >= durationSec * 20) {
                     berserkUntil.remove(uuid);
+                    if (caster.isOnline()) {
+                        AttributeInstance attr = caster.getAttribute(Attribute.MAX_HEALTH);
+                        if (attr != null) {
+                            attr.removeModifier(berserkHealthKey);
+                            if (caster.getHealth() > attr.getValue()) {
+                                caster.setHealth(attr.getValue());
+                            }
+                        }
+                        caster.sendActionBar(Component.text("☣ [Mất Kiểm Soát] Đã lấy lại ý thức!", NamedTextColor.GRAY));
+                    }
                     cancel();
                     return;
                 }
 
                 Location center = caster.getLocation();
                 World w = center.getWorld();
-                w.spawnParticle(Particle.SOUL_FIRE_FLAME, center.clone().add(0, 1.0, 0), 15, 0.7, 0.8, 0.7, 0.04);
-                w.spawnParticle(Particle.DRAGON_BREATH, center.clone().add(0, 0.5, 0), 10, 1.2, 0.3, 1.2, 0.02);
+                w.spawnParticle(Particle.SOUL_FIRE_FLAME, center.clone().add(0, 1.0, 0), 12, 0.6, 0.7, 0.6, 0.04);
+                w.spawnParticle(Particle.DRAGON_BREATH, center.clone().add(0, 0.5, 0), 8, 1.0, 0.3, 1.0, 0.02);
 
-                if (ticks % 20 == 0) {
-                    for (Entity e : w.getNearbyEntities(center, 10.0, 6.0, 10.0)) {
-                        if (e instanceof LivingEntity le && le != caster) {
-                            Vector push = le.getLocation().toVector().subtract(center.toVector());
-                            if (push.lengthSquared() < 0.01) push = new Vector(1, 0, 0);
-                            le.setVelocity(push.setY(0).normalize().multiply(1.4).setY(0.45));
-                            plugin.getEnchantManager().forceTriggerAllActiveSkills(caster, le);
+                // Tìm sinh vật gần nhất trong bán kính 30 block (từ động vật hiền, quái tới người chơi)
+                LivingEntity nearestTarget = null;
+                double minDistSq = 30.0 * 30.0;
+                for (Entity e : w.getNearbyEntities(center, 30.0, 16.0, 30.0)) {
+                    if (e instanceof LivingEntity le && le != caster && !(le instanceof ArmorStand) && !le.isDead()) {
+                        if (le instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR)) {
+                            continue;
+                        }
+                        double dSq = le.getLocation().distanceSquared(center);
+                        if (dSq < minDistSq) {
+                            minDistSq = dSq;
+                            nearestTarget = le;
                         }
                     }
                 }
-                ticks += 5;
-            }
-        }.runTaskTimer(plugin, 0L, 5L);
-    }
 
-    public void applyImmobilize(LivingEntity target, int durationTicks) {
-        immobilizedUntil.put(target.getUniqueId(), System.currentTimeMillis() + durationTicks * 50L);
-        target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, durationTicks, 250, true, false));
-        target.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, durationTicks, 250, true, false));
-        target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, durationTicks, 250, true, false));
-        target.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, target.getLocation().add(0, 1, 0), 25, 0.4, 0.8, 0.4, 0.05);
+                if (nearestTarget != null) {
+                    Location targetMid = nearestTarget.getLocation().add(0, nearestTarget.getHeight() * 0.5, 0);
+                    Vector toTarget = targetMid.toVector().subtract(caster.getEyeLocation().toVector());
+                    double dist = toTarget.length();
+
+                    if (dist > 0.1) {
+                        Vector dir = toTarget.clone().normalize();
+                        // Khóa góc nhìn của nhân vật vào mục tiêu
+                        Location lockedLook = caster.getLocation();
+                        lockedLook.setDirection(dir);
+                        caster.teleport(lockedLook);
+
+                        // Tự động lao tới mục tiêu
+                        if (dist > 2.4) {
+                            double yVel = (nearestTarget.getLocation().getY() - caster.getLocation().getY() > 0.6 && caster.isOnGround())
+                                    ? 0.48 : Math.max(-0.4, caster.getVelocity().getY());
+                            caster.setVelocity(dir.setY(0).normalize().multiply(0.95).setY(yVel));
+                        }
+                    }
+
+                    // Tự động vung vũ khí tấn công liên tục khi áp sát
+                    if (dist <= 3.8 && ticks % 6 == 0) {
+                        caster.swingMainHand();
+                        nearestTarget.setNoDamageTicks(0);
+                        caster.attack(nearestTarget);
+                        w.spawnParticle(Particle.SWEEP_ATTACK, targetMid, 1, 0, 0, 0, 0);
+                    }
+
+                    // Mỗi giây bộc phát kỹ năng chủ động lên mục tiêu đang truy sát
+                    if (ticks % 20 == 0) {
+                        plugin.getEnchantManager().forceTriggerAllActiveSkills(caster, nearestTarget);
+                    }
+                }
+
+                ticks += 2;
+            }
+        }.runTaskTimer(plugin, 0L, 2L);
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onImmobilizedMove(PlayerMoveEvent event) {
-        Long until = immobilizedUntil.get(event.getPlayer().getUniqueId());
-        if (until != null && System.currentTimeMillis() < until) {
-            if (event.getFrom().getX() != event.getTo().getX()
-                    || event.getFrom().getY() != event.getTo().getY()
-                    || event.getFrom().getZ() != event.getTo().getZ()) {
-                event.setTo(event.getFrom());
-            }
+    public void onBerserkItemSwitch(PlayerItemHeldEvent event) {
+        if (isBerserk(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onImmobilizedAttack(EntityDamageByEntityEvent event) {
-        Long until = immobilizedUntil.get(event.getDamager().getUniqueId());
-        if (until != null && System.currentTimeMillis() < until) {
+    public void onBerserkDrop(PlayerDropItemEvent event) {
+        if (isBerserk(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBerserkOpenInv(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player p && isBerserk(p.getUniqueId())) {
             event.setCancelled(true);
         }
     }

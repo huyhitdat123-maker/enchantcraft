@@ -11,6 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
@@ -22,8 +23,9 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // Chỉ tạo enchants.yml nếu chưa tồn tại, tuyệt đối không ghi đè cấu hình đã chỉnh sửa
         if (getResource("enchants.yml") != null) {
-            saveResource("enchants.yml", true);
+            saveResource("enchants.yml", false);
         }
 
         ensureManagersReady();
@@ -40,13 +42,14 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         getServer().getPluginManager().registerEvents(forbiddenManager, this);
         getServer().getPluginManager().registerEvents(centralGuiManager, this);
 
-        Bukkit.getScheduler().runTaskTimer(this, () -> enchantManager.tickPassives(), 40L, 40L);
+        // Chạy mỗi 20 tick (1 giây) để khớp chính xác với cooldown của phù phép PASSIVE
+        Bukkit.getScheduler().runTaskTimer(this, () -> enchantManager.tickPassives(), 20L, 20L);
 
         for (Player online : Bukkit.getOnlinePlayers()) {
             forbiddenManager.updateTabTitle(online);
         }
 
-        getLogger().info("EnchantCraft v1.2.0 da kich hoat thanh cong (Lenh /ce & /ec)!");
+        getLogger().info("EnchantCraft v1.3.0 da kich hoat thanh cong (Lenh /ce & /ec)!");
     }
 
     private void ensureManagersReady() {
@@ -64,6 +67,9 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     @Override
     public void onDisable() {
+        if (this.enchantManager != null) {
+            this.enchantManager.cleanupOnDisable();
+        }
         saveConfig();
     }
 
@@ -90,7 +96,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             if (first.equals("reload")) {
                 reloadConfig();
                 if (getResource("enchants.yml") != null) {
-                    saveResource("enchants.yml", true);
+                    saveResource("enchants.yml", false);
                 }
                 enchantManager.loadEnchants();
                 sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
@@ -136,7 +142,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             }
 
             ItemStack book = enchantManager.createEnchantBook(key, safeLevel);
-            target.getInventory().addItem(book);
+            HashMap<Integer, ItemStack> overflow = target.getInventory().addItem(book);
+            for (ItemStack left : overflow.values()) {
+                target.getWorld().dropItemNaturally(target.getLocation(), left);
+            }
+
             sender.sendMessage("§aĐã trao sách §d" + ce.getDisplayName() + " (Cấp " + safeLevel + "/" + ce.getMaxLevel() + ") §acho §f" + target.getName() + "§a!");
             return true;
         } catch (Throwable t) {
@@ -153,23 +163,33 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             ensureManagersReady();
             if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) return suggestions;
 
+            boolean hasGivePrefix = args.length > 0 && args[0].equalsIgnoreCase("give");
+            int offset = hasGivePrefix ? 1 : 0;
+
             if (args.length == 1) {
                 String prefix = args[0].toLowerCase();
-                for (String sub : List.of("reload", "resetforbidden")) {
+                for (String sub : List.of("reload", "resetforbidden", "give")) {
                     if (sub.startsWith(prefix)) suggestions.add(sub);
                 }
                 for (CustomEnchant ce : enchantManager.getAllEnchants()) {
                     if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
                 }
-            } else if (args.length == 2 && !args[0].equalsIgnoreCase("reload") && !args[0].equalsIgnoreCase("resetforbidden")) {
-                CustomEnchant ce = enchantManager.getEnchant(args[0]);
+            } else if (args.length == 1 + offset && hasGivePrefix) {
+                String prefix = args[offset].toLowerCase();
+                for (CustomEnchant ce : enchantManager.getAllEnchants()) {
+                    if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
+                }
+            } else if (args.length == 2 + offset
+                    && !args[0].equalsIgnoreCase("reload")
+                    && !args[0].equalsIgnoreCase("resetforbidden")) {
+                CustomEnchant ce = enchantManager.getEnchant(args[offset]);
                 int maxLvl = (ce != null) ? ce.getMaxLevel() : 5;
                 for (int i = 1; i <= maxLvl; i++) {
                     String lvlStr = String.valueOf(i);
-                    if (lvlStr.startsWith(args[1])) suggestions.add(lvlStr);
+                    if (lvlStr.startsWith(args[1 + offset])) suggestions.add(lvlStr);
                 }
-            } else if (args.length == 3) {
-                String prefix = args[2].toLowerCase();
+            } else if (args.length == 3 + offset) {
+                String prefix = args[2 + offset].toLowerCase();
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (p.getName().toLowerCase().startsWith(prefix)) suggestions.add(p.getName());
                 }
