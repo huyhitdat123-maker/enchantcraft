@@ -2567,8 +2567,11 @@ public class EnchantManager implements Listener {
                     if (reachedApex) {
                         diving = true;
 
-                        // 2. Đạt đỉnh 15 block -> Quét toàn bộ Mob & Player trong bán kính 25 block
-                        double bestScore = Double.MAX_VALUE;
+                        // 2. Đạt đỉnh 15 block -> Quét mục tiêu trong 25 block (ƯU TIÊN TUYỆT ĐỐI PLAYER TRƯỚC MOB)
+                        Player bestPlayer = null;
+                        double bestPlayerScore = Double.MAX_VALUE;
+                        LivingEntity bestMob = null;
+                        double bestMobScore = Double.MAX_VALUE;
                         Vector eyeDir = caster.getEyeLocation().getDirection().normalize();
 
                         for (Entity e : w.getNearbyEntities(cur, 25.0, 28.0, 25.0)) {
@@ -2584,14 +2587,25 @@ public class EnchantManager implements Listener {
                             Vector toTarget = le.getLocation().toVector().subtract(cur.toVector()).normalize();
                             double anglePenalty = (1.0 - eyeDir.dot(toTarget)) * 8.0;
                             double score = dist + anglePenalty;
-                            if (score < bestScore) {
-                                bestScore = score;
-                                lockedTarget = le;
+
+                            if (le instanceof Player p) {
+                                if (score < bestPlayerScore) {
+                                    bestPlayerScore = score;
+                                    bestPlayer = p;
+                                }
+                            } else {
+                                if (score < bestMobScore) {
+                                    bestMobScore = score;
+                                    bestMob = le;
+                                }
                             }
                         }
 
+                        lockedTarget = (bestPlayer != null) ? bestPlayer : bestMob;
+
                         if (lockedTarget != null) {
-                            caster.sendActionBar(Component.text("🎯 [Bộc Phá] KHÓA MỤC TIÊU: " + lockedTarget.getName() + " — LAO THẲNG XUỐNG!", NamedTextColor.RED, TextDecoration.BOLD));
+                            String tag = (lockedTarget instanceof Player) ? "PLAYER" : "MỤC TIÊU";
+                            caster.sendActionBar(Component.text("🎯 [Bộc Phá] KHÓA " + tag + ": " + lockedTarget.getName() + " — LAO THẲNG XUỐNG!", NamedTextColor.RED, TextDecoration.BOLD));
                             w.playSound(cur, Sound.ENTITY_BREEZE_SHOOT, 1.3f, 0.7f);
                         } else {
                             Vector forward = caster.getLocation().getDirection().setY(0);
