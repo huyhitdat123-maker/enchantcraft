@@ -12,7 +12,7 @@ random_tiers:
       - "EMERALD:2"
     broadcast: false
     lore:
-      - "&7Quay hên xui nhận 1 trong 94 cuốn từ mọi bậc:"
+      - "&7Quay hên xui nhận 1 trong 102 cuốn từ mọi bậc:"
       - "&f• Thường: 50% &7| &bHiếm: 28% &7| &dSử Thi: 14%"
       - "&6• Huyền Thoại: 5% &7| &cTruyền Thuyết: 2%"
       - "&4• Vô Song: 0.8% &7| &5Thượng Cổ: 0.2%"
@@ -110,7 +110,7 @@ random_tiers:
       - "ANCIENT_DEBRIS:1"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(18 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(19 cuốn):"
       - "&8Phân rã hoàn lại: &a+30 Cấp XP &7+ &c1 Mảnh Vỡ Cổ Đại"
     pool:
       - "dao_mach_quang"
@@ -131,6 +131,7 @@ random_tiers:
       - "ke_trom"
       - "trong_truong"
       - "doi_mat_bien_ca"
+      - "ban_tia"
 
   huyen_thoai:
     display_name: "&6&lGói Sách: Huyền Thoại"
@@ -142,7 +143,7 @@ random_tiers:
       - "NETHERITE_INGOT:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(7 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(9 cuốn):"
       - "&8Phân rã hoàn lại: &a+50 Cấp XP &7+ &81 Thỏi Netherite"
     pool:
       - "dao_3x3"
@@ -152,6 +153,8 @@ random_tiers:
       - "phuong_hoang"
       - "van_kiem"
       - "thuong_xuyen_pha"
+      - "long_no"
+      - "sau_nong"
 
   truyen_thuyet:
     display_name: "&c&lGói Sách: Truyền Thuyết"
@@ -163,7 +166,7 @@ random_tiers:
       - "NETHERITE_INGOT:2"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn &cTruyền Thuyết & Ngũ Thánh &7(9 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn &cTruyền Thuyết & Ngũ Thánh &7(11 cuốn):"
       - "&8Phân rã hoàn lại: &a+80 Cấp XP &7+ &82 Thỏi Netherite"
     pool:
       - "thanh_long"
@@ -175,6 +178,8 @@ random_tiers:
       - "can_dau_van"
       - "thien_nhan"
       - "bach_long_ma"
+      - "ki_sinh"
+      - "lang_hon"
 
   vo_song:
     display_name: "&4&lGói Sách: Vô Song"
@@ -186,7 +191,7 @@ random_tiers:
       - "NETHER_STAR:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(8 cuốn):"
+      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(10 cuốn):"
       - "&8Phân rã hoàn lại: &a+120 Cấp XP &7+ &f1 Sao Nether"
     pool:
       - "kiem_than"
@@ -197,6 +202,8 @@ random_tiers:
       - "can_mon"
       - "thai_cuc"
       - "ao_anh_tram"
+      - "nguc_tu_vinh_hang"
+      - "boc_pha"
 
   thuong_co:
     display_name: "&5&lGói Sách: Thượng Cổ"
@@ -209,7 +216,7 @@ random_tiers:
       - "NETHERITE_BLOCK:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(5 cuốn):"
+      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(6 cuốn):"
       - "&8Phân rã hoàn lại: &a+200 Cấp XP &7+ &f2 Sao Nether &7+ &81 Khối Netherite"
     pool:
       - "tu_thanh"
@@ -217,6 +224,7 @@ random_tiers:
       - "cuu_ngu_chi_ton"
       - "thuc_than"
       - "sinh_tu"
+      - "sa_hoang"
 
   cam_ky:
     display_name: "&4&lKho Tàng Tuyệt Học Cấm Kỵ"
@@ -238,7 +246,7 @@ random_tiers:
       - "mat_kiem_soat"
 
 # ==============================================================================
-# DANH SÁCH 98 PHÙ PHÉP (94 PHÙ PHÉP + 4 CẤM KỴ)
+# DANH SÁCH 106 PHÙ PHÉP (102 PHÙ PHÉP + 4 CẤM KỴ)
 # ==============================================================================
 enchants:
   # -------------------- 0. 4 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
@@ -1033,7 +1041,19 @@ enchants:
     actions:
       - "OCEAN_EYES"
 
-  # -------------------- 4. BẬC HUYỀN THOẠI (7 CUỐN) --------------------
+  ban_tia:
+    display_name: "Bắn Tỉa"
+    target: BOW
+    description: "Mũi tên bay thẳng tắp không trọng lực với vận tốc x2.2; càng bắn xa sát thương càng tăng mạnh (tối đa +150% ở 45m) và làm lộ diện mục tiêu"
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions:
+      - "SNIPER_SHOT"
+
+  # -------------------- 4. BẬC HUYỀN THOẠI (9 CUỐN) --------------------
   dao_3x3:
     display_name: "Đào Hầm 3x3"
     target: TOOL
@@ -1115,7 +1135,31 @@ enchants:
     actions:
       - "ARMOR_PIERCE:0.60"
 
-  # -------------------- 5. BẬC TRUYỀN THUYẾT & NGŨ THÁNH THÚ (9 CUỐN) --------------------
+  long_no:
+    display_name: "Long Nộ"
+    target: SWORD_AXE
+    description: "Nội tại tích tầng Long Nộ mỗi nhát chém (tối đa 5 tầng, +12%/tầng); đủ 5 tầng bùng nổ Long Uy gây sát thương chuẩn & hồi máu"
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions:
+      - "LONG_NO_PASSIVE"
+
+  sau_nong:
+    display_name: "6 Nòng"
+    target: BOW
+    description: "Xả liên thanh 6 mũi tên tốc độ cao dồn dập trong chớp mắt theo hướng ngắm"
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 3
+    max_level: 3
+    active_skill: false
+    actions:
+      - "SIX_BARREL"
+
+  # -------------------- 5. BẬC TRUYỀN THUYẾT & NGŨ THÁNH THÚ (11 CUỐN) --------------------
   thanh_long:
     display_name: "Thanh Long"
     target: WEAPON
@@ -1231,7 +1275,31 @@ enchants:
     actions:
       - "BACH_LONG_MA"
 
-  # -------------------- 6. BẬC VÔ SONG (8 CUỐN) --------------------
+  ki_sinh:
+    display_name: "Kí Sinh"
+    target: BOOTS
+    description: "[Kỹ năng] Ngồi + Chuột phải lao tới ngồi thẳng lên đầu mục tiêu, rút máu liên tục hồi cho bản thân và làm suy yếu vật chủ"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 16
+    max_level: 3
+    active_skill: true
+    actions:
+      - "PARASITE_MOUNT"
+
+  lang_hon:
+    display_name: "Lang Hồn"
+    target: WEAPON
+    description: "[Kỹ năng] Ngồi + Chuột phải hú gọi bầy Lang Hồn tinh linh cường hóa lao vào cắn xé kẻ địch và hút máu về cho chủ nhân"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 22
+    max_level: 3
+    active_skill: true
+    actions:
+      - "WOLF_SOUL_PACK"
+
+  # -------------------- 6. BẬC VÔ SONG (10 CUỐN) --------------------
   kiem_than:
     display_name: "Kiếm Thần"
     target: SWORD
@@ -1330,7 +1398,31 @@ enchants:
     actions:
       - "AO_ANH_TRAM"
 
-  # -------------------- 7. BẬC THƯỢNG CỔ (5 CUỐN) --------------------
+  nguc_tu_vinh_hang:
+    display_name: "Ngục Tù Vĩnh Hằng"
+    target: WEAPON
+    description: "[Kỹ năng] Ngồi + Chuột phải giam cầm mục tiêu trong lồng ngục hắc ám không thể thoát, cấm dịch chuyển và ăn mòn máu mỗi giây"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 28
+    max_level: 3
+    active_skill: true
+    actions:
+      - "ETERNAL_PRISON"
+
+  boc_pha:
+    display_name: "Bộc Phá"
+    target: MACE
+    description: "[Kỹ năng] Chuột phải nhảy thẳng lên không trung 15 block, tự quét mục tiêu 25 block rồi lao thẳng xuống đập Chùy cực mạnh (25%/35%/45% hồi chiêu ngay)"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 16
+    max_level: 3
+    active_skill: true
+    actions:
+      - "BOC_PHA_SLAM"
+
+  # -------------------- 7. BẬC THƯỢNG CỔ (6 CUỐN) --------------------
   tu_thanh:
     display_name: "Tứ Thánh Hợp Nhất"
     target: CHESTPLATE
@@ -1396,3 +1488,15 @@ enchants:
     active_skill: true
     actions:
       - "SINH_TU_DOMAIN"
+
+  sa_hoang:
+    display_name: "Sa Hoàng"
+    target: BOW
+    description: "Bắn 1 phát duy nhất: cung lập tức vỡ nát sau khi khai hỏa, mũi tên chạm đích tạo vụ nổ Sa Hoàng khổng lồ phá hủy địa hình"
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions:
+      - "TSAR_BOW_SHOT"
