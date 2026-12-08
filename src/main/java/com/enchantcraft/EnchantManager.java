@@ -1557,6 +1557,7 @@ public class EnchantManager implements Listener {
                 case "SINH_TU_DOMAIN" -> triggerSinhTuDomain(actor);
                 case "THAI_CUC_SHIELD" -> triggerThaiCucShield(actor, level);
                 case "AO_ANH_TRAM" -> triggerAoAnhTram(actor, level);
+                case "BOC_PHA_SLAM" -> triggerBocPhaSlam(actor, level);
                 case "BACH_LONG_MA" -> summonBachLongMa(actor, level);
 
                 case "HEAL" -> {
@@ -2517,6 +2518,175 @@ public class EnchantManager implements Listener {
                 slash++;
             }
         }.runTaskTimer(plugin, 0L, 3L);
+    }
+
+
+    private void triggerBocPhaSlam(Player caster, int level) {
+        UUID uid = caster.getUniqueId();
+        World w = caster.getWorld();
+        Location startLoc = caster.getLocation();
+
+        // Miễn nhiễm sát thương rơi trong suốt pha nhảy & lao xuống
+        noFallTemp.add(uid);
+
+        // 1. Nhảy THẲNG ĐỨNG lên cao đúng 15 block (không đẩy ngang)
+        caster.setVelocity(new Vector(0, 1.71, 0));
+
+        w.spawnParticle(Particle.CLOUD, startLoc.clone().add(0, 0.2, 0), 30, 0.6, 0.1, 0.6, 0.12);
+        w.spawnParticle(Particle.EXPLOSION, startLoc.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
+        w.playSound(startLoc, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.3f, 0.85f);
+        caster.sendActionBar(Component.text("⚡ [Bộc Phá] BẬT THẲNG 15 BLOCK — ĐANG QUÉT MỤC TIÊU!", NamedTextColor.GOLD, TextDecoration.BOLD));
+
+        // Tỉ lệ tái sử dụng kỹ năng: Cấp I = 25%, Cấp II = 35%, Cấp III = 45%
+        double resetChance = 0.15 + level * 0.10;
+
+        new BukkitRunnable() {
+            int ticks = 0;
+            boolean diving = false;
+            LivingEntity lockedTarget = null;
+            Location fallbackGround = null;
+
+            @Override
+            public void run() {
+                if (!caster.isOnline() || caster.isDead() || ticks > 80) {
+                    noFallTemp.remove(uid);
+                    cancel();
+                    return;
+                }
+
+                Location cur = caster.getLocation();
+
+                // Giai đoạn 1 (~18 tick = 0.9s): bay thẳng đứng lên đạt đỉnh 15 block
+                if (!diving) {
+                    w.spawnParticle(Particle.SOUL_FIRE_FLAME, cur.clone().add(0, 0.2, 0), 6, 0.2, 0.1, 0.2, 0.02);
+
+                    boolean reachedApex = ticks >= 18
+                            || (cur.getY() - startLoc.getY() >= 14.8)
+                            || (ticks >= 8 && caster.getVelocity().getY() <= 0.05);
+
+                    if (reachedApex) {
+                        diving = true;
+
+                        // 2. Đạt đỉnh 15 block -> Quét toàn bộ Mob & Player trong bán kính 25 block
+                        double bestScore = Double.MAX_VALUE;
+                        Vector eyeDir = caster.getEyeLocation().getDirection().normalize();
+
+                        for (Entity e : w.getNearbyEntities(cur, 25.0, 28.0, 25.0)) {
+                            if (!(e instanceof LivingEntity le) || le == caster || le instanceof ArmorStand || le.isDead()) {
+                                continue;
+                            }
+                            if (le instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR)) {
+                                continue;
+                            }
+                            double dist = le.getLocation().distance(cur);
+                            if (dist > 25.0) continue;
+
+                            Vector toTarget = le.getLocation().toVector().subtract(cur.toVector()).normalize();
+                            double anglePenalty = (1.0 - eyeDir.dot(toTarget)) * 8.0;
+                            double score = dist + anglePenalty;
+                            if (score < bestScore) {
+                                bestScore = score;
+                                lockedTarget = le;
+                            }
+                        }
+
+                        if (lockedTarget != null) {
+                            caster.sendActionBar(Component.text("🎯 [Bộc Phá] KHÓA MỤC TIÊU: " + lockedTarget.getName() + " — LAO THẲNG XUỐNG!", NamedTextColor.RED, TextDecoration.BOLD));
+                            w.playSound(cur, Sound.ENTITY_BREEZE_SHOOT, 1.3f, 0.7f);
+                        } else {
+                            Vector forward = caster.getLocation().getDirection().setY(0);
+                            if (forward.lengthSquared() < 1e-4) forward = new Vector(0, 0, 1);
+                            fallbackGround = startLoc.clone().add(forward.normalize().multiply(6.0));
+                            caster.sendActionBar(Component.text("💥 [Bộc Phá] LAO THẲNG XUỐNG ĐỊA CHẤN!", NamedTextColor.YELLOW));
+                        }
+                    }
+                    ticks++;
+                    return;
+                }
+
+                // Giai đoạn 2: Lao theo đường chéo THẲNG TẮP từ trên không xuống mục tiêu
+                Location aimPoint = (lockedTarget != null && !lockedTarget.isDead() && lockedTarget.getWorld().equals(w))
+                        ? lockedTarget.getLocation().add(0, lockedTarget.getHeight() * 0.5, 0)
+                        : (fallbackGround != null ? fallbackGround : startLoc);
+
+                Vector toAim = aimPoint.toVector().subtract(cur.toVector());
+                double distToAim = toAim.length();
+
+                if (distToAim > 0.15) {
+                    Vector diveDir = toAim.clone().normalize();
+                    Location lookLoc = cur.clone().setDirection(diveDir);
+                    caster.setRotation(lookLoc.getYaw(), lookLoc.getPitch());
+                    caster.setVelocity(diveDir.multiply(2.45));
+                }
+
+                // Nạp fallDistance để kích hoạt cơ chế đập Chùy (Mace Smash) của Minecraft 1.21.11
+                caster.setFallDistance(16.0f + level * 3.0f);
+                w.spawnParticle(Particle.CRIT, cur.clone().add(0, 0.5, 0), 10, 0.15, 0.15, 0.15, 0.05);
+                w.spawnParticle(Particle.CLOUD, cur.clone().add(0, 0.5, 0), 5, 0.15, 0.15, 0.15, 0.02);
+
+                // 3. Chạm mục tiêu hoặc chạm đất -> Tự động kích hoạt đòn đánh Mace
+                boolean hitTarget = lockedTarget != null && !lockedTarget.isDead() && distToAim <= 3.6;
+                boolean hitGround = caster.isOnGround() && ticks >= 20;
+
+                if (hitTarget || hitGround) {
+                    Location impactLoc = hitTarget ? lockedTarget.getLocation() : caster.getLocation();
+
+                    ItemStack mainHand = caster.getInventory().getItemInMainHand();
+                    if (mainHand.getType() == Material.MACE) {
+                        caster.swingMainHand();
+                    }
+
+                    if (hitTarget) {
+                        lockedTarget.setNoDamageTicks(0);
+                        caster.setFallDistance(16.0f + level * 3.0f);
+                        caster.attack(lockedTarget);
+                    }
+
+                    // Sóng xung kích đập Chùy diện rộng 4.5 block quanh điểm rơi
+                    double slamBonusDamage = 6.0 + level * 3.0;
+                    boolean hitAnyEntity = hitTarget;
+                    for (Entity nearby : w.getNearbyEntities(impactLoc, 4.5, 3.0, 4.5)) {
+                        if (nearby instanceof LivingEntity le && le != caster && !(le instanceof ArmorStand) && !le.isDead()) {
+                            if (le instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR)) {
+                                continue;
+                            }
+                            hitAnyEntity = true;
+                            if (le != lockedTarget) {
+                                le.setNoDamageTicks(0);
+                                le.damage(slamBonusDamage, caster);
+                            }
+                            Vector knock = le.getLocation().toVector().subtract(impactLoc.toVector());
+                            if (knock.lengthSquared() < 1e-4) knock = new Vector(0, 1, 0);
+                            le.setVelocity(knock.setY(0).normalize().multiply(0.9).setY(0.55));
+                        }
+                    }
+
+                    w.spawnParticle(Particle.EXPLOSION_EMITTER, impactLoc.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
+                    w.spawnParticle(Particle.BLOCK, impactLoc, 45, 1.8, 0.3, 1.8, 0.2, impactLoc.clone().subtract(0, 1, 0).getBlock().getBlockData());
+                    w.playSound(impactLoc, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.5f, 1.0f);
+
+                    // 4. Tỉ lệ tái sử dụng kỹ năng (xóa hồi chiêu ngay lập tức)
+                    if (hitAnyEntity && ThreadLocalRandom.current().nextDouble() < resetChance) {
+                        Map<String, Long> cdMap = cooldowns.get(uid);
+                        if (cdMap != null) {
+                            cdMap.remove("boc_pha");
+                        }
+                        caster.playSound(impactLoc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.2f, 1.6f);
+                        caster.sendActionBar(Component.text("🔥 [Bộc Phá] TÁI SỬ DỤNG THÀNH CÔNG — HỒI CHIÊU NGAY!", NamedTextColor.GREEN, TextDecoration.BOLD));
+                    }
+
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        caster.setFallDistance(0f);
+                        noFallTemp.remove(uid);
+                    }, 5L);
+
+                    cancel();
+                    return;
+                }
+
+                ticks++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
     }
 
     // 8. SÁCH MỚI 5: BẠCH LONG MÃ (TRIỆU HỒI NGỰA THUẦN HÓA SIÊU TỐC & LƯỚT TRÊN NƯỚC)
