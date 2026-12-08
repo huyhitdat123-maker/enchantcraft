@@ -1413,7 +1413,7 @@ enchants:
   boc_pha:
     display_name: "Bộc Phá"
     target: MACE
-    description: "[Kỹ năng] Chuột phải nhảy thẳng lên không trung 15 block, tự quét mục tiêu 25 block rồi lao thẳng xuống đập Chùy cực mạnh (25%/35%/45% hồi chiêu ngay)"
+    description: "[Kỹ năng] Chuột phải nhảy thẳng lên không trung 15 block, tự quét mục tiêu 25 block (ưu tiên Player) rồi lao thẳng xuống đập Chùy cực mạnh (25%/35%/45% hồi chiêu ngay)"
     trigger: INTERACT
     chance: 1.0
     cooldown: 16
