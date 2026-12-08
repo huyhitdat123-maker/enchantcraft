@@ -5,14 +5,23 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
@@ -23,10 +32,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        // Chỉ tạo enchants.yml nếu chưa tồn tại, tuyệt đối không ghi đè cấu hình đã chỉnh sửa
-        if (getResource("enchants.yml") != null) {
-            saveResource("enchants.yml", false);
-        }
+        getConfig().options().copyDefaults(true);
+        saveConfig();
+
+        // Tạo enchants.yml nếu chưa có và tự động bổ sung các sách mới còn thiếu từ bản cập nhật
+        syncMissingEnchants();
 
         ensureManagersReady();
 
@@ -65,6 +75,124 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         }
     }
 
+    /**
+     * Tự động kiểm tra file enchants.yml trên server so với enchants.yml mặc định trong file .jar.
+     * Bất kỳ sách mới hoặc mục quay thưởng nào còn thiếu sẽ được bổ sung mà không ghi đè chỉnh sửa cũ.
+     *
+     * @return Danh sách mã sách mới vừa được bổ sung vào enchants.yml
+     */
+    public List<String> syncMissingEnchants() {
+        List<String> addedEnchants = new ArrayList<>();
+        File enchantsFile = new File(getDataFolder(), "enchants.yml");
+
+        if (!enchantsFile.exists()) {
+            if (getResource("enchants.yml") != null) {
+                saveResource("enchants.yml", false);
+            }
+            return addedEnchants;
+        }
+
+        try (InputStream defaultStream = getResource("enchants.yml")) {
+            if (defaultStream == null) {
+                return addedEnchants;
+            }
+
+            YamlConfiguration defaultCfg = YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(defaultStream, StandardCharsets.UTF_8)
+            );
+            YamlConfiguration diskCfg = YamlConfiguration.loadConfiguration(enchantsFile);
+            boolean modified = false;
+
+            // 1. Bổ sung các phù phép mới còn thiếu trong mục "enchants"
+            ConfigurationSection defaultEnchants = defaultCfg.getConfigurationSection("enchants");
+            if (defaultEnchants != null) {
+                ConfigurationSection diskEnchants = diskCfg.getConfigurationSection("enchants");
+                if (diskEnchants == null) {
+                    diskEnchants = diskCfg.createSection("enchants");
+                }
+
+                for (String enchantKey : defaultEnchants.getKeys(false)) {
+                    if (!diskEnchants.isConfigurationSection(enchantKey)) {
+                        ConfigurationSection srcSec = defaultEnchants.getConfigurationSection(enchantKey);
+                        if (srcSec != null) {
+                            ConfigurationSection dstSec = diskEnchants.createSection(enchantKey);
+                            copySection(srcSec, dstSec);
+                            addedEnchants.add(enchantKey);
+                            modified = true;
+                        }
+                    }
+                }
+            }
+
+            // 2. Bổ sung sách mới vào danh sách pool của các gói quay thưởng trong "random_tiers"
+            Set<String> addedLowerSet = new HashSet<>();
+            for (String key : addedEnchants) {
+                addedLowerSet.add(key.toLowerCase());
+            }
+
+            ConfigurationSection defaultTiers = defaultCfg.getConfigurationSection("random_tiers");
+            if (defaultTiers != null) {
+                ConfigurationSection diskTiers = diskCfg.getConfigurationSection("random_tiers");
+                if (diskTiers == null) {
+                    diskTiers = diskCfg.createSection("random_tiers");
+                }
+
+                for (String tierKey : defaultTiers.getKeys(false)) {
+                    if (!diskTiers.isConfigurationSection(tierKey)) {
+                        ConfigurationSection srcTier = defaultTiers.getConfigurationSection(tierKey);
+                        if (srcTier != null) {
+                            ConfigurationSection dstTier = diskTiers.createSection(tierKey);
+                            copySection(srcTier, dstTier);
+                            modified = true;
+                        }
+                    } else if (!addedLowerSet.isEmpty()) {
+                        List<String> defaultPool = defaultTiers.getStringList(tierKey + ".pool");
+                        List<String> diskPool = new ArrayList<>(diskTiers.getStringList(tierKey + ".pool"));
+                        boolean poolChanged = false;
+
+                        for (String entry : defaultPool) {
+                            if (!entry.startsWith("TIER:")
+                                    && addedLowerSet.contains(entry.toLowerCase())
+                                    && !diskPool.contains(entry)) {
+                                diskPool.add(entry);
+                                poolChanged = true;
+                            }
+                        }
+
+                        if (poolChanged) {
+                            diskTiers.set(tierKey + ".pool", diskPool);
+                            modified = true;
+                        }
+                    }
+                }
+            }
+
+            if (modified) {
+                diskCfg.save(enchantsFile);
+                if (!addedEnchants.isEmpty()) {
+                    getLogger().info("Da tu dong bo sung " + addedEnchants.size()
+                            + " sach moi vao enchants.yml: " + String.join(", ", addedEnchants));
+                }
+            }
+        } catch (IOException e) {
+            getLogger().warning("Khong the dong bo sach moi vao enchants.yml: " + e.getMessage());
+        }
+
+        return addedEnchants;
+    }
+
+    private void copySection(ConfigurationSection source, ConfigurationSection target) {
+        for (String key : source.getKeys(false)) {
+            Object value = source.get(key);
+            if (value instanceof ConfigurationSection subSource) {
+                ConfigurationSection subTarget = target.createSection(key);
+                copySection(subSource, subTarget);
+            } else {
+                target.set(key, value);
+            }
+        }
+    }
+
     @Override
     public void onDisable() {
         if (this.enchantManager != null) {
@@ -86,7 +214,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             if (args.length == 0) {
                 sender.sendMessage("§eCách dùng lệnh /ec:");
                 sender.sendMessage("§7• §a/ec <mã_sách> [cấp_độ] [người_chơi] §7- Lấy sách theo cấp độ");
-                sender.sendMessage("§7• §a/ec reload §7- Tải lại config.yml và enchants.yml");
+                sender.sendMessage("§7• §a/ec reload §7- Tải lại config.yml và tự đồng bộ sách mới vào enchants.yml");
                 sender.sendMessage("§7• §a/ec resetforbidden §7- Đặt lại chủ sở hữu 4 sách Cấm Kỵ");
                 return true;
             }
@@ -95,11 +223,19 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
             if (first.equals("reload")) {
                 reloadConfig();
-                if (getResource("enchants.yml") != null) {
-                    saveResource("enchants.yml", false);
-                }
+                getConfig().options().copyDefaults(true);
+                saveConfig();
+
+                List<String> added = syncMissingEnchants();
                 enchantManager.loadEnchants();
-                sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
+
+                if (!added.isEmpty()) {
+                    sender.sendMessage("§a[EnchantCraft] Đã tải lại cấu hình và tự động bổ sung §e"
+                            + added.size() + " sách mới §avào enchants.yml:");
+                    sender.sendMessage("§7➤ §d" + String.join("§7, §d", added));
+                } else {
+                    sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
+                }
                 return true;
             }
 
