@@ -2537,8 +2537,8 @@ public class EnchantManager implements Listener {
         w.playSound(startLoc, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.3f, 0.85f);
         caster.sendActionBar(Component.text("⚡ [Bộc Phá] BẬT THẲNG 15 BLOCK — ĐANG QUÉT MỤC TIÊU!", NamedTextColor.GOLD, TextDecoration.BOLD));
 
-        // Tỉ lệ tái sử dụng kỹ năng: Cấp I = 25%, Cấp II = 35%, Cấp III = 45%
-        double resetChance = 0.15 + level * 0.10;
+        // Tỉ lệ tái sử dụng kỹ năng: Cấp I = 40%, Cấp II = 50%, Cấp III = 60%
+        double resetChance = 0.30 + level * 0.10;
 
         new BukkitRunnable() {
             int ticks = 0;
