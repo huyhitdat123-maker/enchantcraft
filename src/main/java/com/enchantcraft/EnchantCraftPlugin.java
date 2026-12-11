@@ -112,7 +112,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 doDenGuiManager.openDoDenGui(player);
                 return true;
             }
-            centralGuiManager.openMainMenu(player);
+            centralGuiManager.openMainHub(player);
             return true;
         }
 
@@ -122,7 +122,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
                 return true;
             }
-            centralGuiManager.openSalvageMenu(player);
+            centralGuiManager.openSalvageGui(player);
             return true;
         }
 
