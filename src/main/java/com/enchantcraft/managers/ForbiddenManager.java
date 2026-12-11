@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -13,10 +14,16 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -32,6 +39,7 @@ public class ForbiddenManager implements Listener {
     private final JavaPlugin plugin;
     private final File file;
     private FileConfiguration config;
+    private final NamespacedKey customEnchantsKey;
 
     // Danh sách toàn bộ tuyệt học Cấm Kỵ độc bản (4 bản cũ + 2 bản mới)
     public static final Set<String> FORBIDDEN_IDS = Set.of(
@@ -58,9 +66,14 @@ public class ForbiddenManager implements Listener {
     // Trạng thái cuồng nộ Mất Kiểm Soát (8 giây)
     private final Set<UUID> outOfControlPlayers = ConcurrentHashMap.newKeySet();
 
+    // Trạng thái Thích Nghi: Map<PlayerUUID, Map<SourceKey, HitCount>>
+    private final Map<UUID, Map<String, Integer>> adaptCounts = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastDamageTakenTime = new ConcurrentHashMap<>();
+
     public ForbiddenManager(JavaPlugin plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "forbidden_owners.yml");
+        this.customEnchantsKey = new NamespacedKey(plugin, "custom_enchants");
         load();
     }
 
@@ -101,8 +114,16 @@ public class ForbiddenManager implements Listener {
         return enchantId != null && FORBIDDEN_IDS.contains(enchantId.toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * Kiểm tra sách Cấm Kỵ đã có chủ sở hữu hay chưa (gọi bởi EnchantManager)
+     */
+    public boolean isAlreadyClaimed(String enchantId) {
+        if (enchantId == null) return false;
+        return owners.containsKey(enchantId.toLowerCase(Locale.ROOT));
+    }
+
     public boolean hasOwner(String enchantId) {
-        return enchantId != null && owners.containsKey(enchantId.toLowerCase(Locale.ROOT));
+        return isAlreadyClaimed(enchantId);
     }
 
     public UUID getOwner(String enchantId) {
@@ -173,9 +194,31 @@ public class ForbiddenManager implements Listener {
 
     public void resetAll() {
         owners.clear();
+        adaptCounts.clear();
+        lastDamageTakenTime.clear();
         save();
         for (Player p : Bukkit.getOnlinePlayers()) {
             updateTabTitle(p);
+        }
+    }
+
+    /**
+     * Cập nhật và dọn dẹp trạng thái Thích Nghi mỗi giây (gọi bởi EnchantManager.tickPassives)
+     */
+    public void tickForbiddenStates() {
+        long now = System.currentTimeMillis();
+        Iterator<Map.Entry<UUID, Long>> it = lastDamageTakenTime.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Long> entry = it.next();
+            if (now - entry.getValue() >= 15_000L) {
+                UUID uuid = entry.getKey();
+                it.remove();
+                adaptCounts.remove(uuid);
+                Player p = Bukkit.getPlayer(uuid);
+                if (p != null && p.isOnline()) {
+                    p.sendActionBar(Component.text("🌀 Trạng thái Thích Nghi đã đặt lại sau 15 giây không giao tranh.", NamedTextColor.GRAY));
+                }
+            }
         }
     }
 
@@ -267,6 +310,55 @@ public class ForbiddenManager implements Listener {
         return list;
     }
 
+    private boolean hasThichNghiEquipped(Player player) {
+        if (!canHoldForbidden(player, "thich_nghi")) return false;
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            if (hasEnchant(armor, "thich_nghi")) return true;
+        }
+        return hasEnchant(player.getInventory().getItemInMainHand(), "thich_nghi")
+                || hasEnchant(player.getInventory().getItemInOffHand(), "thich_nghi");
+    }
+
+    private boolean hasEnchant(ItemStack item, String enchantId) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return false;
+        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+        String raw = pdc.get(customEnchantsKey, PersistentDataType.STRING);
+        if (raw != null && !raw.isEmpty()) {
+            for (String token : raw.split("[;,]")) {
+                String[] parts = token.trim().split(":");
+                if (parts.length == 2 && parts[0].trim().equalsIgnoreCase(enchantId)) {
+                    return true;
+                }
+            }
+        }
+        Integer single = pdc.get(new NamespacedKey(plugin, "enchant_" + enchantId), PersistentDataType.INTEGER);
+        return single != null && single > 0;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAdaptiveDefense(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!hasThichNghiEquipped(player)) return;
+
+        UUID uuid = player.getUniqueId();
+        lastDamageTakenTime.put(uuid, System.currentTimeMillis());
+
+        String sourceKey = event.getCause().name();
+        if (event instanceof EntityDamageByEntityEvent byEntity) {
+            sourceKey = "ENTITY_" + byEntity.getDamager().getType().name();
+        }
+
+        Map<String, Integer> playerMap = adaptCounts.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+        int hits = playerMap.merge(sourceKey, 1, Integer::sum);
+
+        // Mỗi đòn cùng nguồn tăng 15% kháng sát thương, tối đa 90%
+        double reduction = Math.min(0.90, hits * 0.15);
+        event.setDamage(event.getDamage() * (1.0 - reduction));
+
+        int pct = (int) Math.round(reduction * 100);
+        player.sendActionBar(Component.text("🧬 Thích Nghi (" + sourceKey + "): Kháng " + pct + "% sát thương", NamedTextColor.LIGHT_PURPLE));
+    }
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         updateTabTitle(event.getPlayer());
@@ -275,6 +367,9 @@ public class ForbiddenManager implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        adaptCounts.remove(victim.getUniqueId());
+        lastDamageTakenTime.remove(victim.getUniqueId());
+
         Player killer = victim.getKiller();
         if (killer != null && !killer.equals(victim)) {
             List<String> transferred = transferOnPvpKill(victim.getUniqueId(), killer.getUniqueId());
@@ -286,6 +381,9 @@ public class ForbiddenManager implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        outOfControlPlayers.remove(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        outOfControlPlayers.remove(uuid);
+        adaptCounts.remove(uuid);
+        lastDamageTakenTime.remove(uuid);
     }
 }
