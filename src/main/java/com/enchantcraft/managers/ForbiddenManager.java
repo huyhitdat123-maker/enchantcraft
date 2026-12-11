@@ -133,6 +133,13 @@ public class ForbiddenManager implements Listener {
         return owners.get(enchantId.toLowerCase(Locale.ROOT));
     }
 
+    public String getOwnerName(String enchantId) {
+        UUID uuid = getOwner(enchantId);
+        if (uuid == null) return null;
+        String name = Bukkit.getOfflinePlayer(uuid).getName();
+        return name != null ? name : uuid.toString();
+    }
+
     public String getOwnedForbidden(UUID playerUuid) {
         for (Map.Entry<String, UUID> entry : owners.entrySet()) {
             if (entry.getValue().equals(playerUuid)) {
@@ -171,7 +178,7 @@ public class ForbiddenManager implements Listener {
     }
 
     /**
-     * Gán quyền sở hữu tuyệt học Cấm Kỵ cho người chơi (gọi bởi EnchantManager tại dòng 511 & 674)
+     * Gán quyền sở hữu tuyệt học Cấm Kỵ cho người chơi (gọi bởi EnchantManager)
      */
     public void claimForbidden(Player player, String enchantId) {
         if (player == null || enchantId == null) return;
@@ -198,6 +205,31 @@ public class ForbiddenManager implements Listener {
         if (online != null) {
             updateTabTitle(online);
         }
+    }
+
+    /**
+     * Giải phóng quyền sở hữu tuyệt học Cấm Kỵ khi phân rã/gỡ phép (gọi bởi CentralGuiManager tại dòng 495)
+     */
+    public void releaseForbidden(Player player, String enchantId) {
+        if (enchantId == null) return;
+        String id = enchantId.toLowerCase(Locale.ROOT);
+        UUID currentOwner = owners.get(id);
+        if (currentOwner != null && (player == null || player.isOp() || currentOwner.equals(player.getUniqueId()))) {
+            releaseOwner(id);
+        }
+    }
+
+    public void releaseForbidden(UUID playerUuid, String enchantId) {
+        if (enchantId == null) return;
+        String id = enchantId.toLowerCase(Locale.ROOT);
+        UUID currentOwner = owners.get(id);
+        if (currentOwner != null && (playerUuid == null || currentOwner.equals(playerUuid))) {
+            releaseOwner(id);
+        }
+    }
+
+    public void releaseForbidden(String enchantId) {
+        releaseOwner(enchantId);
     }
 
     public void releaseOwner(String enchantId) {
