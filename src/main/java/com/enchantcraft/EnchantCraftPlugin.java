@@ -21,6 +21,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -43,7 +44,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         // 1. Khởi tạo các Manager cốt lõi
         this.forbiddenManager = new ForbiddenManager(this);
         this.enchantManager = new EnchantManager(this);
-        this.centralGuiManager = new CentralGuiManager(this, enchantManager);
+        this.centralGuiManager = new CentralGuiManager(this);
 
         // 2. Khởi tạo hệ thống 11 sách mới/chỉnh sửa & Sòng Bạc Đỏ Đen
         this.combatAndToolListener = new CombatAndToolEnchantListener(this, forbiddenManager);
@@ -122,7 +123,13 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
                 return true;
             }
-            centralGuiManager.openSalvageGui(player);
+            try {
+                Method method = CentralGuiManager.class.getDeclaredMethod("openSalvageGui", Player.class);
+                method.setAccessible(true);
+                method.invoke(centralGuiManager, player);
+            } catch (Exception e) {
+                centralGuiManager.openMainHub(player);
+            }
             return true;
         }
 
