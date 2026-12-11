@@ -1,346 +1,259 @@
 package com.enchantcraft;
 
-import com.enchantcraft.enchants.CustomEnchant;
+import com.enchantcraft.gui.DoDenGuiManager;
+import com.enchantcraft.listeners.CombatAndToolEnchantListener;
+import com.enchantcraft.managers.ForbiddenManager;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
+import java.util.Locale;
 
 public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     private EnchantManager enchantManager;
     private ForbiddenManager forbiddenManager;
     private CentralGuiManager centralGuiManager;
+    private CombatAndToolEnchantListener combatAndToolListener;
+    private DoDenGuiManager doDenGuiManager;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        getConfig().options().copyDefaults(true);
-        saveConfig();
+        saveResourceIfMissing("enchants.yml");
+        saveResourceIfMissing("doden.yml");
 
-        // Tạo enchants.yml nếu chưa có và tự động bổ sung các sách mới còn thiếu từ bản cập nhật
-        syncMissingEnchants();
+        // 1. Khởi tạo các Manager cốt lõi
+        this.forbiddenManager = new ForbiddenManager(this);
+        this.enchantManager = new EnchantManager(this);
+        this.centralGuiManager = new CentralGuiManager(this, enchantManager);
 
-        ensureManagersReady();
+        // 2. Khởi tạo hệ thống 11 sách mới/chỉnh sửa & Sòng Bạc Đỏ Đen
+        this.combatAndToolListener = new CombatAndToolEnchantListener(this, forbiddenManager);
+        this.doDenGuiManager = new DoDenGuiManager(this, forbiddenManager);
 
-        if (getCommand("ce") != null) {
-            getCommand("ce").setExecutor(centralGuiManager);
+        // 3. Đăng ký Event Listeners
+        if (enchantManager instanceof Listener listener) {
+            getServer().getPluginManager().registerEvents(listener, this);
         }
-        if (getCommand("ec") != null) {
-            getCommand("ec").setExecutor(this);
-            getCommand("ec").setTabCompleter(this);
+        if (centralGuiManager instanceof Listener listener) {
+            getServer().getPluginManager().registerEvents(listener, this);
         }
+        getServer().getPluginManager().registerEvents(combatAndToolListener, this);
+        getServer().getPluginManager().registerEvents(doDenGuiManager, this);
 
-        getServer().getPluginManager().registerEvents(enchantManager, this);
-        getServer().getPluginManager().registerEvents(forbiddenManager, this);
-        getServer().getPluginManager().registerEvents(centralGuiManager, this);
+        // 4. Đăng ký lệnh /ce, /ec, /phanra
+        registerCommand("ce");
+        registerCommand("ec");
+        registerCommand("phanra");
 
-        // Chạy mỗi 20 tick (1 giây) để khớp chính xác với cooldown của phù phép PASSIVE
-        Bukkit.getScheduler().runTaskTimer(this, () -> enchantManager.tickPassives(), 20L, 20L);
-
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            forbiddenManager.updateTabTitle(online);
-        }
-
-        getLogger().info("EnchantCraft v1.3.0 da kich hoat thanh cong (Lenh /ce & /ec)!");
-    }
-
-    private void ensureManagersReady() {
-        if (this.enchantManager == null) {
-            this.enchantManager = new EnchantManager(this);
-            this.enchantManager.loadEnchants();
-        }
-        if (this.forbiddenManager == null) {
-            this.forbiddenManager = new ForbiddenManager(this);
-        }
-        if (this.centralGuiManager == null) {
-            this.centralGuiManager = new CentralGuiManager(this);
-        }
-    }
-
-    /**
-     * Tự động kiểm tra file enchants.yml trên server so với enchants.yml mặc định trong file .jar.
-     * Bất kỳ sách mới hoặc mục quay thưởng nào còn thiếu sẽ được bổ sung mà không ghi đè chỉnh sửa cũ.
-     *
-     * @return Danh sách mã sách mới vừa được bổ sung vào enchants.yml
-     */
-    public List<String> syncMissingEnchants() {
-        List<String> addedEnchants = new ArrayList<>();
-        File enchantsFile = new File(getDataFolder(), "enchants.yml");
-
-        if (!enchantsFile.exists()) {
-            if (getResource("enchants.yml") != null) {
-                saveResource("enchants.yml", false);
+        // 5. Vòng lặp bị động mỗi 1 giây (20 ticks)
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            if (enchantManager != null) {
+                enchantManager.tickPassives();
             }
-            return addedEnchants;
-        }
+        }, 20L, 20L);
 
-        try (InputStream defaultStream = getResource("enchants.yml")) {
-            if (defaultStream == null) {
-                return addedEnchants;
-            }
-
-            YamlConfiguration defaultCfg = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(defaultStream, StandardCharsets.UTF_8)
-            );
-            YamlConfiguration diskCfg = YamlConfiguration.loadConfiguration(enchantsFile);
-            boolean modified = false;
-
-            // 1. Bổ sung các phù phép mới còn thiếu trong mục "enchants"
-            ConfigurationSection defaultEnchants = defaultCfg.getConfigurationSection("enchants");
-            if (defaultEnchants != null) {
-                ConfigurationSection diskEnchants = diskCfg.getConfigurationSection("enchants");
-                if (diskEnchants == null) {
-                    diskEnchants = diskCfg.createSection("enchants");
-                }
-
-                for (String enchantKey : defaultEnchants.getKeys(false)) {
-                    if (!diskEnchants.isConfigurationSection(enchantKey)) {
-                        ConfigurationSection srcSec = defaultEnchants.getConfigurationSection(enchantKey);
-                        if (srcSec != null) {
-                            ConfigurationSection dstSec = diskEnchants.createSection(enchantKey);
-                            copySection(srcSec, dstSec);
-                            addedEnchants.add(enchantKey);
-                            modified = true;
-                        }
-                    }
-                }
-            }
-
-            // 2. Bổ sung sách mới vào danh sách pool của các gói quay thưởng trong "random_tiers"
-            Set<String> addedLowerSet = new HashSet<>();
-            for (String key : addedEnchants) {
-                addedLowerSet.add(key.toLowerCase());
-            }
-
-            ConfigurationSection defaultTiers = defaultCfg.getConfigurationSection("random_tiers");
-            if (defaultTiers != null) {
-                ConfigurationSection diskTiers = diskCfg.getConfigurationSection("random_tiers");
-                if (diskTiers == null) {
-                    diskTiers = diskCfg.createSection("random_tiers");
-                }
-
-                for (String tierKey : defaultTiers.getKeys(false)) {
-                    if (!diskTiers.isConfigurationSection(tierKey)) {
-                        ConfigurationSection srcTier = defaultTiers.getConfigurationSection(tierKey);
-                        if (srcTier != null) {
-                            ConfigurationSection dstTier = diskTiers.createSection(tierKey);
-                            copySection(srcTier, dstTier);
-                            modified = true;
-                        }
-                    } else if (!addedLowerSet.isEmpty()) {
-                        List<String> defaultPool = defaultTiers.getStringList(tierKey + ".pool");
-                        List<String> diskPool = new ArrayList<>(diskTiers.getStringList(tierKey + ".pool"));
-                        boolean poolChanged = false;
-
-                        for (String entry : defaultPool) {
-                            if (!entry.startsWith("TIER:")
-                                    && addedLowerSet.contains(entry.toLowerCase())
-                                    && !diskPool.contains(entry)) {
-                                diskPool.add(entry);
-                                poolChanged = true;
-                            }
-                        }
-
-                        if (poolChanged) {
-                            diskTiers.set(tierKey + ".pool", diskPool);
-                            modified = true;
-                        }
-                    }
-                }
-            }
-
-            if (modified) {
-                diskCfg.save(enchantsFile);
-                if (!addedEnchants.isEmpty()) {
-                    getLogger().info("Da tu dong bo sung " + addedEnchants.size()
-                            + " sach moi vao enchants.yml: " + String.join(", ", addedEnchants));
-                }
-            }
-        } catch (IOException e) {
-            getLogger().warning("Khong the dong bo sach moi vao enchants.yml: " + e.getMessage());
-        }
-
-        return addedEnchants;
-    }
-
-    private void copySection(ConfigurationSection source, ConfigurationSection target) {
-        for (String key : source.getKeys(false)) {
-            Object value = source.get(key);
-            if (value instanceof ConfigurationSection subSource) {
-                ConfigurationSection subTarget = target.createSection(key);
-                copySection(subSource, subTarget);
-            } else {
-                target.set(key, value);
-            }
-        }
+        getLogger().info("EnchantCraft da bat thanh cong (Paper 1.21.11 - Java 21)!");
     }
 
     @Override
     public void onDisable() {
-        if (this.enchantManager != null) {
-            this.enchantManager.cleanupOnDisable();
+        if (forbiddenManager != null) {
+            forbiddenManager.save();
         }
-        saveConfig();
+        getLogger().info("EnchantCraft da tat.");
+    }
+
+    private void registerCommand(String name) {
+        PluginCommand cmd = getCommand(name);
+        if (cmd != null) {
+            cmd.setExecutor(this);
+            cmd.setTabCompleter(this);
+        }
+    }
+
+    private void saveResourceIfMissing(String resourceName) {
+        File file = new File(getDataFolder(), resourceName);
+        if (!file.exists()) {
+            saveResource(resourceName, false);
+        }
     }
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        try {
-            ensureManagersReady();
+        String cmd = command.getName().toLowerCase(Locale.ROOT);
 
-            if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) {
-                sender.sendMessage("§cBạn không có quyền sử dụng lệnh /ec!");
+        // Lệnh /ce [doden]
+        if (cmd.equals("ce")) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
+                return true;
+            }
+            if (args.length > 0 && args[0].equalsIgnoreCase("doden")) {
+                doDenGuiManager.openDoDenGui(player);
+                return true;
+            }
+            centralGuiManager.openMainMenu(player);
+            return true;
+        }
+
+        // Lệnh /phanra
+        if (cmd.equals("phanra")) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
+                return true;
+            }
+            centralGuiManager.openSalvageMenu(player);
+            return true;
+        }
+
+        // Lệnh /ec <reload|resetforbidden|give>
+        if (cmd.equals("ec")) {
+            if (!sender.hasPermission("enchantcraft.admin") && !sender.isOp()) {
+                sender.sendMessage(Component.text("Bạn không có quyền sử dụng lệnh này!", NamedTextColor.RED));
                 return true;
             }
 
             if (args.length == 0) {
-                sender.sendMessage("§eCách dùng lệnh /ec:");
-                sender.sendMessage("§7• §a/ec <mã_sách> [cấp_độ] [người_chơi] §7- Lấy sách theo cấp độ");
-                sender.sendMessage("§7• §a/ec reload §7- Tải lại config.yml và tự đồng bộ sách mới vào enchants.yml");
-                sender.sendMessage("§7• §a/ec resetforbidden §7- Đặt lại chủ sở hữu 4 sách Cấm Kỵ");
+                sender.sendMessage(Component.text("Sử dụng: /ec <reload | resetforbidden | give <người_chơi> <id_sách> [cấp]>", NamedTextColor.YELLOW));
                 return true;
             }
 
-            String first = args[0].toLowerCase();
-
-            if (first.equals("reload")) {
-                reloadConfig();
-                getConfig().options().copyDefaults(true);
-                saveConfig();
-
-                List<String> added = syncMissingEnchants();
-                enchantManager.loadEnchants();
-
-                if (!added.isEmpty()) {
-                    sender.sendMessage("§a[EnchantCraft] Đã tải lại cấu hình và tự động bổ sung §e"
-                            + added.size() + " sách mới §avào enchants.yml:");
-                    sender.sendMessage("§7➤ §d" + String.join("§7, §d", added));
-                } else {
-                    sender.sendMessage("§a[EnchantCraft] Đã tải lại toàn bộ config.yml và enchants.yml!");
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            switch (sub) {
+                case "reload" -> {
+                    reloadConfig();
+                    forbiddenManager.load();
+                    enchantManager.reload();
+                    combatAndToolListener.reloadEnchantsConfig();
+                    doDenGuiManager.reloadConfigs();
+                    sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft & Sòng Bạc Đỏ Đen!", NamedTextColor.GREEN));
                 }
-                return true;
-            }
-
-            if (first.equals("resetforbidden")) {
-                for (String fKey : new String[]{"vu_dieu_nguyen_tu", "van_kiem_trieu_lai", "thich_nghi", "mat_kiem_soat"}) {
-                    getConfig().set("forbidden." + fKey + ".claimed", false);
-                    getConfig().set("forbidden." + fKey + ".owner-uuid", "");
+                case "resetforbidden" -> {
+                    if (args.length >= 2) {
+                        String id = args[1].toLowerCase(Locale.ROOT);
+                        forbiddenManager.releaseOwner(id);
+                        sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu Cấm Kỵ: " + id, NamedTextColor.GREEN));
+                    } else {
+                        for (String id : ForbiddenManager.FORBIDDEN_IDS) {
+                            forbiddenManager.releaseOwner(id);
+                        }
+                        sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu toàn bộ tuyệt học Cấm Kỵ!", NamedTextColor.GREEN));
+                    }
                 }
-                saveConfig();
-                for (Player online : Bukkit.getOnlinePlayers()) {
-                    forbiddenManager.updateTabTitle(online);
+                case "give" -> {
+                    if (args.length < 3) {
+                        sender.sendMessage(Component.text("Sử dụng: /ec give <người_chơi> <id_sách> [cấp]", NamedTextColor.RED));
+                        return true;
+                    }
+                    Player target = Bukkit.getPlayerExact(args[1]);
+                    if (target == null) {
+                        sender.sendMessage(Component.text("Không tìm thấy người chơi: " + args[1], NamedTextColor.RED));
+                        return true;
+                    }
+                    String enchantId = args[2].toLowerCase(Locale.ROOT);
+                    int level = 1;
+                    if (args.length >= 4) {
+                        try {
+                            level = Math.max(1, Integer.parseInt(args[3]));
+                        } catch (NumberFormatException e) {
+                            sender.sendMessage(Component.text("Cấp độ không hợp lệ!", NamedTextColor.RED));
+                            return true;
+                        }
+                    }
+
+                    ItemStack book = enchantManager.createEnchantedBook(enchantId, level);
+                    if (book == null) {
+                        sender.sendMessage(Component.text("Không tìm thấy ID sách phù phép: " + enchantId, NamedTextColor.RED));
+                        return true;
+                    }
+                    target.getInventory().addItem(book).values()
+                            .forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
+                    sender.sendMessage(Component.text("✔ Đã trao sách " + enchantId + " cấp " + level + " cho " + target.getName(), NamedTextColor.GREEN));
                 }
-                sender.sendMessage("§4§l[EnchantCraft] §cĐã đặt lại trạng thái vô chủ cho 4 tuyệt học Cấm Kỵ!");
-                return true;
+                default -> sender.sendMessage(Component.text("Sử dụng: /ec <reload | resetforbidden | give>", NamedTextColor.YELLOW));
             }
-
-            int offset = first.equals("give") ? 1 : 0;
-            if (args.length <= offset) {
-                sender.sendMessage("§cHãy nhập mã sách phù phép! Ví dụ: §e/ec tu_sua 3");
-                return true;
-            }
-
-            String key = args[offset].toLowerCase();
-            CustomEnchant ce = enchantManager.getEnchant(key);
-            if (ce == null) {
-                sender.sendMessage("§cKhông tìm thấy mã sách §e" + key + " §ctrong enchants.yml!");
-                return true;
-            }
-
-            int rawLevel = (args.length > offset + 1) ? parseIntSafe(args[offset + 1], 1) : 1;
-            int safeLevel = Math.min(ce.getMaxLevel(), Math.max(1, rawLevel));
-
-            Player target = (args.length > offset + 2)
-                    ? Bukkit.getPlayer(args[offset + 2])
-                    : (sender instanceof Player p ? p : null);
-
-            if (target == null) {
-                sender.sendMessage("§cKhông tìm thấy người chơi mục tiêu trực tuyến!");
-                return true;
-            }
-
-            ItemStack book = enchantManager.createEnchantBook(key, safeLevel);
-            HashMap<Integer, ItemStack> overflow = target.getInventory().addItem(book);
-            for (ItemStack left : overflow.values()) {
-                target.getWorld().dropItemNaturally(target.getLocation(), left);
-            }
-
-            sender.sendMessage("§aĐã trao sách §d" + ce.getDisplayName() + " (Cấp " + safeLevel + "/" + ce.getMaxLevel() + ") §acho §f" + target.getName() + "§a!");
-            return true;
-        } catch (Throwable t) {
-            sender.sendMessage("§c[EnchantCraft Lỗi] " + t.getClass().getSimpleName() + ": " + t.getMessage());
-            t.printStackTrace();
             return true;
         }
+
+        return false;
     }
 
     @Override
-    public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
-        List<String> suggestions = new ArrayList<>();
-        try {
-            ensureManagersReady();
-            if (!sender.isOp() && !sender.hasPermission("enchantcraft.admin")) return suggestions;
+    public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        String cmd = command.getName().toLowerCase(Locale.ROOT);
 
-            boolean hasGivePrefix = args.length > 0 && args[0].equalsIgnoreCase("give");
-            int offset = hasGivePrefix ? 1 : 0;
-
+        if (cmd.equals("ce")) {
             if (args.length == 1) {
-                String prefix = args[0].toLowerCase();
-                for (String sub : List.of("reload", "resetforbidden", "give")) {
-                    if (sub.startsWith(prefix)) suggestions.add(sub);
+                return filterPrefix(List.of("doden"), args[0]);
+            }
+            return Collections.emptyList();
+        }
+
+        if (cmd.equals("ec")) {
+            if (!sender.hasPermission("enchantcraft.admin") && !sender.isOp()) {
+                return Collections.emptyList();
+            }
+            if (args.length == 1) {
+                return filterPrefix(List.of("reload", "resetforbidden", "give"), args[0]);
+            }
+            if (args.length == 2) {
+                if (args[0].equalsIgnoreCase("resetforbidden")) {
+                    return filterPrefix(new ArrayList<>(ForbiddenManager.FORBIDDEN_IDS), args[1]);
                 }
-                for (CustomEnchant ce : enchantManager.getAllEnchants()) {
-                    if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
-                }
-            } else if (args.length == 1 + offset && hasGivePrefix) {
-                String prefix = args[offset].toLowerCase();
-                for (CustomEnchant ce : enchantManager.getAllEnchants()) {
-                    if (ce.getId().startsWith(prefix)) suggestions.add(ce.getId());
-                }
-            } else if (args.length == 2 + offset
-                    && !args[0].equalsIgnoreCase("reload")
-                    && !args[0].equalsIgnoreCase("resetforbidden")) {
-                CustomEnchant ce = enchantManager.getEnchant(args[offset]);
-                int maxLvl = (ce != null) ? ce.getMaxLevel() : 5;
-                for (int i = 1; i <= maxLvl; i++) {
-                    String lvlStr = String.valueOf(i);
-                    if (lvlStr.startsWith(args[1 + offset])) suggestions.add(lvlStr);
-                }
-            } else if (args.length == 3 + offset) {
-                String prefix = args[2 + offset].toLowerCase();
-                for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p.getName().toLowerCase().startsWith(prefix)) suggestions.add(p.getName());
+                if (args[0].equalsIgnoreCase("give")) {
+                    List<String> names = new ArrayList<>();
+                    for (Player p : Bukkit.getOnlinePlayers()) names.add(p.getName());
+                    return filterPrefix(names, args[1]);
                 }
             }
-        } catch (Throwable ignored) {
+            if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
+                return filterPrefix(getAllConfiguredEnchantIds(), args[2]);
+            }
+            if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
+                return filterPrefix(List.of("1", "2", "3", "4", "5"), args[3]);
+            }
         }
-        return suggestions;
+
+        return Collections.emptyList();
     }
 
-    private int parseIntSafe(String input, int fallback) {
-        try {
-            return Integer.parseInt(input);
-        } catch (NumberFormatException e) {
-            return fallback;
+    private List<String> getAllConfiguredEnchantIds() {
+        File file = new File(getDataFolder(), "enchants.yml");
+        if (!file.exists()) return Collections.emptyList();
+        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        ConfigurationSection sec = cfg.getConfigurationSection("enchants");
+        if (sec == null) return Collections.emptyList();
+        return new ArrayList<>(sec.getKeys(false));
+    }
+
+    private List<String> filterPrefix(List<String> options, String prefix) {
+        String lower = prefix.toLowerCase(Locale.ROOT);
+        List<String> result = new ArrayList<>();
+        for (String opt : options) {
+            if (opt.toLowerCase(Locale.ROOT).startsWith(lower)) {
+                result.add(opt);
+            }
         }
+        return result;
     }
 
     public EnchantManager getEnchantManager() {
@@ -353,5 +266,13 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     public CentralGuiManager getCentralGuiManager() {
         return centralGuiManager;
+    }
+
+    public CombatAndToolEnchantListener getCombatAndToolListener() {
+        return combatAndToolListener;
+    }
+
+    public DoDenGuiManager getDoDenGuiManager() {
+        return doDenGuiManager;
     }
 }
