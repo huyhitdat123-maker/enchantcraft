@@ -51,6 +51,8 @@ public class ForbiddenManager implements Listener {
             "hien_te"
     );
 
+    public static final Set<String> FORBIDDEN_KEYS = FORBIDDEN_IDS;
+
     private static final Map<String, String> FORBIDDEN_TITLES = Map.of(
             "vu_dieu_nguyen_tu", "&4&l[Vũ Điệu Nguyên Tử] &r",
             "van_kiem_trieu_lai", "&c&l[Vạn Kiếm Triều Lai] &r",
@@ -168,8 +170,26 @@ public class ForbiddenManager implements Listener {
         return canHoldForbidden(player, enchantId);
     }
 
+    /**
+     * Gán quyền sở hữu tuyệt học Cấm Kỵ cho người chơi (gọi bởi EnchantManager tại dòng 511 & 674)
+     */
+    public void claimForbidden(Player player, String enchantId) {
+        if (player == null || enchantId == null) return;
+        String id = enchantId.toLowerCase(Locale.ROOT);
+        if (!isForbidden(id)) return;
+        if (owners.containsKey(id) && !player.isOp()) {
+            return;
+        }
+        claimOwner(id, player.getUniqueId());
+        updateTabTitle(player);
+    }
+
+    public void claimForbidden(String enchantId, UUID playerUuid) {
+        claimOwner(enchantId, playerUuid);
+    }
+
     public void claimOwner(String enchantId, UUID playerUuid) {
-        if (enchantId == null) return;
+        if (enchantId == null || playerUuid == null) return;
         String id = enchantId.toLowerCase(Locale.ROOT);
         if (!isForbidden(id)) return;
         owners.put(id, playerUuid);
