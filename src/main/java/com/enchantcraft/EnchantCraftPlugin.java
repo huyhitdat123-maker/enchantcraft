@@ -56,6 +56,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         if (centralGuiManager instanceof Listener listener) {
             getServer().getPluginManager().registerEvents(listener, this);
         }
+        getServer().getPluginManager().registerEvents(forbiddenManager, this);
         getServer().getPluginManager().registerEvents(combatAndToolListener, this);
         getServer().getPluginManager().registerEvents(doDenGuiManager, this);
 
@@ -142,7 +143,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 case "reload" -> {
                     reloadConfig();
                     forbiddenManager.load();
-                    enchantManager.reload();
+                    enchantManager.loadEnchants();
                     combatAndToolListener.reloadEnchantsConfig();
                     doDenGuiManager.reloadConfigs();
                     sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft & Sòng Bạc Đỏ Đen!", NamedTextColor.GREEN));
@@ -153,9 +154,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                         forbiddenManager.releaseOwner(id);
                         sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu Cấm Kỵ: " + id, NamedTextColor.GREEN));
                     } else {
-                        for (String id : ForbiddenManager.FORBIDDEN_IDS) {
-                            forbiddenManager.releaseOwner(id);
-                        }
+                        forbiddenManager.resetAll();
                         sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu toàn bộ tuyệt học Cấm Kỵ!", NamedTextColor.GREEN));
                     }
                 }
@@ -180,7 +179,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                         }
                     }
 
-                    ItemStack book = enchantManager.createEnchantedBook(enchantId, level);
+                    ItemStack book = enchantManager.createEnchantBook(enchantId, level);
                     if (book == null) {
                         sender.sendMessage(Component.text("Không tìm thấy ID sách phù phép: " + enchantId, NamedTextColor.RED));
                         return true;
