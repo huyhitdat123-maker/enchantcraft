@@ -20,11 +20,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 
 public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
@@ -37,6 +35,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     public void onEnable() {
         saveDefaultConfig();
         saveResourceIfMissing("enchants.yml");
+        syncMissingEnchants();
 
         // 1. Khởi tạo các Manager cốt lõi
         this.forbiddenManager = new ForbiddenManager(this);
@@ -94,6 +93,59 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         }
     }
 
+    /**
+     * Tự động bổ sung 11 sách mới/chỉnh sửa vào enchants.yml nếu chưa có (không ghi đè sách cũ)
+     */
+    public void syncMissingEnchants() {
+        File file = new File(getDataFolder(), "enchants.yml");
+        if (!file.exists()) return;
+        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        boolean changed = false;
+
+        changed |= addEnchantIfMissing(cfg, "boc_pha", "&6&lBộc Phá", "vo_song", 3, "MACE",
+                List.of("&7Chuột phải bật nhảy 10 block, khóa mục tiêu", "&7và lao xuống đập liên hoàn (40-60% hồi ngay)."));
+        changed |= addEnchantIfMissing(cfg, "sat_thu", "&8&lSát Thủ", "cam_ky", 1, "BOW",
+                List.of("&7Giữ chuột phải kéo cung tụ sát khí,", "&7gây sát thương chuẩn tối đa 2048."));
+        changed |= addEnchantIfMissing(cfg, "hien_te", "&4&lHiến Tế", "cam_ky", 1, "ALL",
+                List.of("&7Bất tử 36 giây khi nhận đòn chí tử,", "&7hạ gục kẻ địch trong 36s để hồi sinh."));
+        changed |= addEnchantIfMissing(cfg, "bach_ho", "&f&lBạch Hổ", "truyen_thuyet", 3, "SWORD",
+                List.of("&7Tăng tốc chạy, đánh thường gầm đẩy lùi", "&7và phóng kiếm khí 360 độ."));
+        changed |= addEnchantIfMissing(cfg, "sau_nong", "&e&lSáu Nòng", "huyen_thoai", 3, "BOW",
+                List.of("&7Chuột phải xả liên thanh 80 mũi tên", "&7tốc độ cao (hồi chiêu 22 giây)."));
+        changed |= addEnchantIfMissing(cfg, "chat_luong_cao", "&b&lChất Lượng Cao", "huyen_thoai", 3, "ALL",
+                List.of("&7Tăng 15-35% chỉ số trang bị", "&7và giảm 30% hao hụt độ bền."));
+        changed |= addEnchantIfMissing(cfg, "hut_mau", "&c&lHút Máu", "su_thi", 3, "SWORD",
+                List.of("&7Đánh thường hồi máu, chuột phải", "&7lao tới mục tiêu để hút máu."));
+        changed |= addEnchantIfMissing(cfg, "cuong_ep", "&5&lCưỡng Ép", "su_thi", 3, "SWORD",
+                List.of("&7Đánh trúng ép địch đổi ô Hotbar", "&7và gây làm chậm cực mạnh."));
+        changed |= addEnchantIfMissing(cfg, "khoi_hoa", "&a&lKhối Hóa", "su_thi", 5, "PICKAXE",
+                List.of("&7Đào quặng rơi thẳng ra Block nguyên liệu."));
+        changed |= addEnchantIfMissing(cfg, "bao_hanh", "&9&lBảo Hành", "hiem", 2, "ALL",
+                List.of("&7Tự hồi 50-100% độ bền khi dưới 5%", "&7và tiêu hao 1 cấp sách."));
+        changed |= addEnchantIfMissing(cfg, "chuc_phuc", "&d&lChúc Phúc", "thuong", 5, "ARMOR",
+                List.of("&7Hồi phục sinh lực thụ động theo thời gian."));
+
+        if (changed) {
+            try {
+                cfg.save(file);
+                getLogger().info("Da dong bo cac sach moi vao enchants.yml!");
+            } catch (IOException e) {
+                getLogger().warning("Khong the luu enchants.yml: " + e.getMessage());
+            }
+        }
+    }
+
+    private boolean addEnchantIfMissing(FileConfiguration cfg, String id, String name, String tier, int maxLevel, String appliesTo, List<String> desc) {
+        String path = "enchants." + id;
+        if (cfg.contains(path)) return false;
+        cfg.set(path + ".name", name);
+        cfg.set(path + ".tier", tier);
+        cfg.set(path + ".max-level", maxLevel);
+        cfg.set(path + ".applies-to", appliesTo);
+        cfg.set(path + ".description", desc);
+        return true;
+    }
+
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
@@ -124,7 +176,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             return true;
         }
 
-        // Lệnh /ec <reload|resetforbidden|give>
+        // Lệnh /ec <tên_sách> [cấp_độ] [số_lượng] (hoặc /ec reload | /ec resetforbidden)
         if (cmd.equals("ec")) {
             if (!sender.hasPermission("enchantcraft.admin") && !sender.isOp()) {
                 sender.sendMessage(Component.text("Bạn không có quyền sử dụng lệnh này!", NamedTextColor.RED));
@@ -132,65 +184,107 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             }
 
             if (args.length == 0) {
-                sender.sendMessage(Component.text("Sử dụng: /ec <reload | resetforbidden | give <người_chơi> <id_sách> [cấp]>", NamedTextColor.YELLOW));
+                sender.sendMessage(Component.text("Sử dụng: /ec <tên_sách> [cấp_độ] [số_lượng] | /ec <reload | resetforbidden>", NamedTextColor.YELLOW));
                 return true;
             }
 
             String sub = args[0].toLowerCase(Locale.ROOT);
-            switch (sub) {
-                case "reload" -> {
-                    reloadConfig();
-                    forbiddenManager.load();
-                    enchantManager.loadEnchants();
-                    combatAndToolListener.reloadEnchantsConfig();
-                    sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft!", NamedTextColor.GREEN));
-                }
-                case "resetforbidden" -> {
-                    if (args.length >= 2) {
-                        String id = args[1].toLowerCase(Locale.ROOT);
-                        forbiddenManager.releaseOwner(id);
-                        sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu Cấm Kỵ: " + id, NamedTextColor.GREEN));
-                    } else {
-                        forbiddenManager.resetAll();
-                        sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu toàn bộ tuyệt học Cấm Kỵ!", NamedTextColor.GREEN));
-                    }
-                }
-                case "give" -> {
-                    if (args.length < 3) {
-                        sender.sendMessage(Component.text("Sử dụng: /ec give <người_chơi> <id_sách> [cấp]", NamedTextColor.RED));
-                        return true;
-                    }
-                    Player target = Bukkit.getPlayerExact(args[1]);
-                    if (target == null) {
-                        sender.sendMessage(Component.text("Không tìm thấy người chơi: " + args[1], NamedTextColor.RED));
-                        return true;
-                    }
-                    String enchantId = args[2].toLowerCase(Locale.ROOT);
-                    int level = 1;
-                    if (args.length >= 4) {
-                        try {
-                            level = Math.max(1, Integer.parseInt(args[3]));
-                        } catch (NumberFormatException e) {
-                            sender.sendMessage(Component.text("Cấp độ không hợp lệ!", NamedTextColor.RED));
-                            return true;
-                        }
-                    }
 
-                    ItemStack book = enchantManager.createEnchantBook(enchantId, level);
-                    if (book == null) {
-                        sender.sendMessage(Component.text("Không tìm thấy ID sách phù phép: " + enchantId, NamedTextColor.RED));
-                        return true;
-                    }
-                    target.getInventory().addItem(book).values()
-                            .forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
-                    sender.sendMessage(Component.text("✔ Đã trao sách " + enchantId + " cấp " + level + " cho " + target.getName(), NamedTextColor.GREEN));
-                }
-                default -> sender.sendMessage(Component.text("Sử dụng: /ec <reload | resetforbidden | give>", NamedTextColor.YELLOW));
+            // 1. /ec reload
+            if (sub.equals("reload")) {
+                reloadConfig();
+                syncMissingEnchants();
+                forbiddenManager.load();
+                enchantManager.loadEnchants();
+                combatAndToolListener.reloadEnchantsConfig();
+                sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft!", NamedTextColor.GREEN));
+                return true;
             }
+
+            // 2. /ec resetforbidden [id_sách]
+            if (sub.equals("resetforbidden")) {
+                if (args.length >= 2) {
+                    String id = args[1].toLowerCase(Locale.ROOT);
+                    forbiddenManager.releaseOwner(id);
+                    sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu Cấm Kỵ: " + id, NamedTextColor.GREEN));
+                } else {
+                    forbiddenManager.resetAll();
+                    sender.sendMessage(Component.text("✔ Đã đặt lại chủ sở hữu toàn bộ tuyệt học Cấm Kỵ!", NamedTextColor.GREEN));
+                }
+                return true;
+            }
+
+            // 3. Hỗ trợ phụ /ec give <người_chơi> <tên_sách> [cấp_độ] [số_lượng]
+            if (sub.equals("give") && args.length >= 3) {
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) {
+                    sender.sendMessage(Component.text("Không tìm thấy người chơi: " + args[1], NamedTextColor.RED));
+                    return true;
+                }
+                String enchantId = args[2].toLowerCase(Locale.ROOT);
+                int level = args.length >= 4 ? parsePositiveInt(args[3], 1, 10) : 1;
+                int amount = args.length >= 5 ? parsePositiveInt(args[4], 1, 64) : 1;
+                giveBooksToPlayer(sender, target, enchantId, level, amount);
+                return true;
+            }
+
+            // 4. Cú pháp chính: /ec <tên_sách> [cấp_độ] [số_lượng]
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text("Chỉ người chơi trong game mới có thể nhận sách trực tiếp bằng /ec <tên_sách>!", NamedTextColor.RED));
+                return true;
+            }
+
+            String enchantId = sub;
+            int level = 1;
+            int amount = 1;
+
+            if (args.length >= 2) {
+                try {
+                    level = Math.max(1, Integer.parseInt(args[1]));
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(Component.text("Cấp độ phải là số nguyên (ví dụ: /ec " + enchantId + " 3 1)!", NamedTextColor.RED));
+                    return true;
+                }
+            }
+            if (args.length >= 3) {
+                try {
+                    amount = Math.min(64, Math.max(1, Integer.parseInt(args[2])));
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(Component.text("Số lượng phải là số nguyên từ 1 đến 64!", NamedTextColor.RED));
+                    return true;
+                }
+            }
+
+            giveBooksToPlayer(sender, player, enchantId, level, amount);
             return true;
         }
 
         return false;
+    }
+
+    private int parsePositiveInt(String raw, int def, int max) {
+        try {
+            int val = Integer.parseInt(raw);
+            return Math.min(max, Math.max(1, val));
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private void giveBooksToPlayer(CommandSender sender, Player target, String enchantId, int level, int amount) {
+        ItemStack sample = enchantManager.createEnchantBook(enchantId, level);
+        if (sample == null) {
+            sender.sendMessage(Component.text("Không tìm thấy ID sách phù phép: " + enchantId, NamedTextColor.RED));
+            return;
+        }
+        for (int i = 0; i < amount; i++) {
+            ItemStack book = enchantManager.createEnchantBook(enchantId, level);
+            if (book != null) {
+                target.getInventory().addItem(book).values()
+                        .forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
+            }
+        }
+        sender.sendMessage(Component.text("✔ Đã nhận " + amount + "x sách [" + enchantId + "] cấp " + level + "!", NamedTextColor.GREEN));
     }
 
     @Override
@@ -202,7 +296,10 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 return Collections.emptyList();
             }
             if (args.length == 1) {
-                return filterPrefix(List.of("reload", "resetforbidden", "give"), args[0]);
+                List<String> suggestions = new ArrayList<>(getAllConfiguredEnchantIds());
+                suggestions.add("reload");
+                suggestions.add("resetforbidden");
+                return filterPrefix(suggestions, args[0]);
             }
             if (args.length == 2) {
                 if (args[0].equalsIgnoreCase("resetforbidden")) {
@@ -213,12 +310,23 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                     for (Player p : Bukkit.getOnlinePlayers()) names.add(p.getName());
                     return filterPrefix(names, args[1]);
                 }
+                if (!args[0].equalsIgnoreCase("reload")) {
+                    return filterPrefix(List.of("1", "2", "3", "4", "5"), args[1]);
+                }
             }
-            if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
-                return filterPrefix(getAllConfiguredEnchantIds(), args[2]);
+            if (args.length == 3) {
+                if (args[0].equalsIgnoreCase("give")) {
+                    return filterPrefix(getAllConfiguredEnchantIds(), args[2]);
+                }
+                if (!args[0].equalsIgnoreCase("reload") && !args[0].equalsIgnoreCase("resetforbidden")) {
+                    return filterPrefix(List.of("1", "2", "5", "10", "16", "64"), args[2]);
+                }
             }
             if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
                 return filterPrefix(List.of("1", "2", "3", "4", "5"), args[3]);
+            }
+            if (args.length == 5 && args[0].equalsIgnoreCase("give")) {
+                return filterPrefix(List.of("1", "2", "5", "10", "64"), args[4]);
             }
         }
 
