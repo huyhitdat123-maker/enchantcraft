@@ -1,6 +1,5 @@
 package com.enchantcraft;
 
-import com.enchantcraft.gui.DoDenGuiManager;
 import com.enchantcraft.listeners.CombatAndToolEnchantListener;
 import com.enchantcraft.managers.ForbiddenManager;
 import net.kyori.adventure.text.Component;
@@ -33,22 +32,19 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     private ForbiddenManager forbiddenManager;
     private CentralGuiManager centralGuiManager;
     private CombatAndToolEnchantListener combatAndToolListener;
-    private DoDenGuiManager doDenGuiManager;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         saveResourceIfMissing("enchants.yml");
-        saveResourceIfMissing("doden.yml");
 
         // 1. Khởi tạo các Manager cốt lõi
         this.forbiddenManager = new ForbiddenManager(this);
         this.enchantManager = new EnchantManager(this);
         this.centralGuiManager = new CentralGuiManager(this);
 
-        // 2. Khởi tạo hệ thống 11 sách mới/chỉnh sửa & Sòng Bạc Đỏ Đen
+        // 2. Khởi tạo hệ thống 11 sách mới/chỉnh sửa & Cấm Kỵ mới
         this.combatAndToolListener = new CombatAndToolEnchantListener(this, forbiddenManager);
-        this.doDenGuiManager = new DoDenGuiManager(this, forbiddenManager);
 
         // 3. Đăng ký Event Listeners
         if (enchantManager instanceof Listener listener) {
@@ -59,7 +55,6 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         }
         getServer().getPluginManager().registerEvents(forbiddenManager, this);
         getServer().getPluginManager().registerEvents(combatAndToolListener, this);
-        getServer().getPluginManager().registerEvents(doDenGuiManager, this);
 
         // 4. Đăng ký lệnh /ce, /ec, /phanra
         registerCommand("ce");
@@ -103,14 +98,10 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
 
-        // Lệnh /ce [doden]
+        // Lệnh /ce
         if (cmd.equals("ce")) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
-                return true;
-            }
-            if (args.length > 0 && args[0].equalsIgnoreCase("doden")) {
-                doDenGuiManager.openDoDenGui(player);
                 return true;
             }
             centralGuiManager.openMainHub(player);
@@ -152,8 +143,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                     forbiddenManager.load();
                     enchantManager.loadEnchants();
                     combatAndToolListener.reloadEnchantsConfig();
-                    doDenGuiManager.reloadConfigs();
-                    sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft & Sòng Bạc Đỏ Đen!", NamedTextColor.GREEN));
+                    sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft!", NamedTextColor.GREEN));
                 }
                 case "resetforbidden" -> {
                     if (args.length >= 2) {
@@ -206,13 +196,6 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
-
-        if (cmd.equals("ce")) {
-            if (args.length == 1) {
-                return filterPrefix(List.of("doden"), args[0]);
-            }
-            return Collections.emptyList();
-        }
 
         if (cmd.equals("ec")) {
             if (!sender.hasPermission("enchantcraft.admin") && !sender.isOp()) {
@@ -276,9 +259,5 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     public CombatAndToolEnchantListener getCombatAndToolListener() {
         return combatAndToolListener;
-    }
-
-    public DoDenGuiManager getDoDenGuiManager() {
-        return doDenGuiManager;
     }
 }
