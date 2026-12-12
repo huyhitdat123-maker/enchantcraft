@@ -2,11 +2,22 @@ name: EnchantCraft
 version: 1.2.0
 main: com.enchantcraft.EnchantCraftPlugin
 api-version: '1.21'
-description: Hệ thống 91 Phù Phép & Tuyệt Học Cấm Kỵ cho Paper 1.21.11
+authors: [QuocHuyTran]
+description: He thong phu phep tuy chinh EnchantCraft cho Paper 1.21.11
+
 commands:
   ce:
-    description: Mở Menu Trung Tâm Phù Phép EnchantCraft
-    aliases: [enchantcraft]
+    description: Mo menu chinh EnchantCraft.
+    usage: /ce
   ec:
-    description: Lệnh lấy sách phù phép trực tiếp và quản trị (OP/Admin)
+    description: Nhan sach phu phep hoac quan tri EnchantCraft.
+    usage: /ec <ten_sach> [cap_do] [so_luong]
     permission: enchantcraft.admin
+  phanra:
+    description: Mo menu phan ra trang bi va sach phu phep.
+    usage: /phanra
+
+permissions:
+  enchantcraft.admin:
+    description: Quyen truy cap day du cac lenh quan tri cua EnchantCraft.
+    default: op
