@@ -306,12 +306,10 @@ enchants:
       - "OUT_OF_CONTROL"
 
   sat_thu:
-    display_name: "&8&lSát Thủ"
+    display_name: "Sát Thủ"
     target: BOW
-    description:
-      - "&7Giữ chuột phải kéo cung tụ sát khí,"
-      - "&7gây sát thương chuẩn tối đa 2048."
-    trigger: BOW_SHOOT
+    description: "[Cấm Kỵ] Giữ chuột phải kéo cung tụ sát khí, gây sát thương chuẩn tối đa 2048"
+    trigger: SHOOT
     chance: 1.0
     cooldown: 0
     max_level: 1
@@ -320,11 +318,9 @@ enchants:
     actions: []
 
   hien_te:
-    display_name: "&4&lHiến Tế"
+    display_name: "Hiến Tế"
     target: ALL
-    description:
-      - "&7Bất tử 36 giây khi nhận đòn chí tử,"
-      - "&7hạ gục kẻ địch trong 36s để hồi sinh."
+    description: "[Cấm Kỵ] Bất tử 36 giây khi nhận đòn chí tử, hạ gục kẻ địch trong 36s để hồi sinh"
     trigger: DEFEND
     chance: 1.0
     cooldown: 120
@@ -358,10 +354,9 @@ enchants:
       - "POTION_TARGET:slowness:1:60"
 
   chuc_phuc:
-    display_name: "&d&lChúc Phúc"
+    display_name: "Chúc Phúc"
     target: ARMOR
-    description:
-      - "&7Hồi phục sinh lực thụ động theo thời gian."
+    description: "Hồi phục sinh lực thụ động theo thời gian (tăng lượng hồi theo cấp)"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
@@ -845,11 +840,9 @@ enchants:
       - "BLINK:10.0"
 
   bao_hanh:
-    display_name: "&9&lBảo Hành"
+    display_name: "Bảo Hành"
     target: ALL
-    description:
-      - "&7Tự hồi 50-100% độ bền khi dưới 5%"
-      - "&7và tiêu hao 1 cấp sách."
+    description: "Tự hồi 50–100% độ bền khi trang bị xuống dưới 5% và tiêu hao 1 cấp sách"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
@@ -940,10 +933,9 @@ enchants:
       - "SONIC_BOOM:6.0"
 
   khoi_hoa:
-    display_name: "&a&lKhối Hóa"
+    display_name: "Khối Hóa"
     target: PICKAXE
-    description:
-      - "&7Đào quặng rơi thẳng ra Block nguyên liệu."
+    description: "Đào quặng rơi thẳng ra Block nguyên liệu tương ứng (tăng tỉ lệ theo cấp)"
     trigger: MINE
     chance: 0.20
     cooldown: 0
@@ -1078,11 +1070,9 @@ enchants:
       - "SNIPER_SHOT"
 
   hut_mau:
-    display_name: "&c&lHút Máu"
+    display_name: "Hút Máu"
     target: SWORD
-    description:
-      - "&7Đánh thường hồi máu, chuột phải"
-      - "&7lao tới mục tiêu để hút máu."
+    description: "[Kỹ năng] Đánh thường hồi máu; chuột phải lao tới mục tiêu để hút máu"
     trigger: ATTACK
     chance: 0.40
     cooldown: 10
@@ -1091,11 +1081,9 @@ enchants:
     actions: []
 
   cuong_ep:
-    display_name: "&5&lCưỡng Ép"
+    display_name: "Cưỡng Ép"
     target: SWORD
-    description:
-      - "&7Đánh trúng ép địch đổi ô Hotbar"
-      - "&7và gây làm chậm cực mạnh."
+    description: "Đánh trúng ép địch đổi ô Hotbar và gây làm chậm cực mạnh"
     trigger: ATTACK
     chance: 0.30
     cooldown: 0
@@ -1198,12 +1186,10 @@ enchants:
       - "LONG_NO_PASSIVE"
 
   sau_nong:
-    display_name: "&e&lSáu Nòng"
+    display_name: "Sáu Nòng"
     target: BOW
-    description:
-      - "&7Chuột phải xả liên thanh 80 mũi tên"
-      - "&7tốc độ cao (hồi chiêu 22 giây)."
-    trigger: RIGHT_CLICK
+    description: "[Kỹ năng] Chuột phải xả liên thanh 80 mũi tên tốc độ cao (hồi chiêu 22 giây)"
+    trigger: INTERACT
     chance: 1.0
     cooldown: 22
     max_level: 3
@@ -1211,11 +1197,9 @@ enchants:
     actions: []
 
   chat_luong_cao:
-    display_name: "&b&lChất Lượng Cao"
+    display_name: "Chất Lượng Cao"
     target: ALL
-    description:
-      - "&7Tăng 15-35% chỉ số trang bị"
-      - "&7và giảm 30% hao hụt độ bền."
+    description: "Tăng 15–35% chỉ số trang bị và giảm 30% hao hụt độ bền"
     trigger: PASSIVE
     chance: 1.0
     cooldown: 0
@@ -1241,11 +1225,9 @@ enchants:
       - "THANH_LONG_ORB"
 
   bach_ho:
-    display_name: "&f&lBạch Hổ"
+    display_name: "Bạch Hổ"
     target: SWORD
-    description:
-      - "&7Tăng tốc chạy, đánh thường gầm đẩy lùi"
-      - "&7và phóng kiếm khí 360 độ."
+    description: "Tăng tốc chạy, đánh thường gầm đẩy lùi và phóng kiếm khí 360 độ"
     trigger: ATTACK
     chance: 0.35
     cooldown: 0
@@ -1476,12 +1458,10 @@ enchants:
       - "ETERNAL_PRISON"
 
   boc_pha:
-    display_name: "&6&lBộc Phá"
+    display_name: "Bộc Phá"
     target: MACE
-    description:
-      - "&7Chuột phải bật nhảy 10 block, khóa mục tiêu"
-      - "&7và lao xuống đập liên hoàn (40-60% hồi ngay)."
-    trigger: RIGHT_CLICK
+    description: "[Kỹ năng] Chuột phải bật nhảy 10 block, khóa mục tiêu và lao xuống đập liên hoàn (40–60% hồi ngay)"
+    trigger: INTERACT
     chance: 1.0
     cooldown: 10
     max_level: 3
