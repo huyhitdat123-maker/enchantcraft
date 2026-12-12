@@ -662,7 +662,7 @@ public class CombatAndToolEnchantListener implements Listener {
                     hienTeCooldown.put(uuid, now + 120_000L);
                     hienTeImmortalUntil.put(uuid, now + 36_000L);
 
-                    player.getWorld().playSound(player.getLocation(), Sound.ENTITY_TOTEM_USE, 1.2f, 0.85f);
+                    player.getWorld().playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, 1.2f, 0.85f);
                     player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, player.getLocation().add(0, 1, 0), 40, 0.6, 0.8, 0.6, 0.15);
                     player.sendMessage(Component.text("🩸 HIẾN TẾ KÍCH HOẠT! Bạn bất tử trong 36 giây — hãy hạ gục 1 mục tiêu để hồi sinh!", NamedTextColor.RED, TextDecoration.BOLD));
                 }
