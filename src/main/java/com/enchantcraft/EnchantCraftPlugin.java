@@ -94,7 +94,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     }
 
     /**
-     * Tự động bổ sung 11 sách mới/chỉnh sửa vào enchants.yml nếu chưa có (không ghi đè sách cũ)
+     * Tự động đồng bộ 11 sách mới/chỉnh sửa vào enchants.yml và random_tiers (không ghi đè sách cũ)
      */
     public void syncMissingEnchants() {
         File file = new File(getDataFolder(), "enchants.yml");
@@ -102,48 +102,70 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
         boolean changed = false;
 
-        changed |= addEnchantIfMissing(cfg, "boc_pha", "&6&lBộc Phá", "vo_song", 3, "MACE",
+        changed |= addEnchantIfMissing(cfg, "boc_pha", "&6&lBộc Phá", "vo_song", "MACE", "RIGHT_CLICK", 1.0, 10, 3, true, false,
                 List.of("&7Chuột phải bật nhảy 10 block, khóa mục tiêu", "&7và lao xuống đập liên hoàn (40-60% hồi ngay)."));
-        changed |= addEnchantIfMissing(cfg, "sat_thu", "&8&lSát Thủ", "cam_ky", 1, "BOW",
+        changed |= addEnchantIfMissing(cfg, "sat_thu", "&8&lSát Thủ", "cam_ky", "BOW", "BOW_SHOOT", 1.0, 0, 1, true, true,
                 List.of("&7Giữ chuột phải kéo cung tụ sát khí,", "&7gây sát thương chuẩn tối đa 2048."));
-        changed |= addEnchantIfMissing(cfg, "hien_te", "&4&lHiến Tế", "cam_ky", 1, "ALL",
+        changed |= addEnchantIfMissing(cfg, "hien_te", "&4&lHiến Tế", "cam_ky", "ALL", "DEFEND", 1.0, 120, 1, false, true,
                 List.of("&7Bất tử 36 giây khi nhận đòn chí tử,", "&7hạ gục kẻ địch trong 36s để hồi sinh."));
-        changed |= addEnchantIfMissing(cfg, "bach_ho", "&f&lBạch Hổ", "truyen_thuyet", 3, "SWORD",
+        changed |= addEnchantIfMissing(cfg, "bach_ho", "&f&lBạch Hổ", "truyen_thuyet", "SWORD", "ATTACK", 0.35, 0, 3, false, false,
                 List.of("&7Tăng tốc chạy, đánh thường gầm đẩy lùi", "&7và phóng kiếm khí 360 độ."));
-        changed |= addEnchantIfMissing(cfg, "sau_nong", "&e&lSáu Nòng", "huyen_thoai", 3, "BOW",
+        changed |= addEnchantIfMissing(cfg, "sau_nong", "&e&lSáu Nòng", "huyen_thoai", "BOW", "RIGHT_CLICK", 1.0, 22, 3, true, false,
                 List.of("&7Chuột phải xả liên thanh 80 mũi tên", "&7tốc độ cao (hồi chiêu 22 giây)."));
-        changed |= addEnchantIfMissing(cfg, "chat_luong_cao", "&b&lChất Lượng Cao", "huyen_thoai", 3, "ALL",
+        changed |= addEnchantIfMissing(cfg, "chat_luong_cao", "&b&lChất Lượng Cao", "huyen_thoai", "ALL", "PASSIVE", 1.0, 0, 3, false, false,
                 List.of("&7Tăng 15-35% chỉ số trang bị", "&7và giảm 30% hao hụt độ bền."));
-        changed |= addEnchantIfMissing(cfg, "hut_mau", "&c&lHút Máu", "su_thi", 3, "SWORD",
+        changed |= addEnchantIfMissing(cfg, "hut_mau", "&c&lHút Máu", "su_thi", "SWORD", "ATTACK", 0.40, 10, 3, true, false,
                 List.of("&7Đánh thường hồi máu, chuột phải", "&7lao tới mục tiêu để hút máu."));
-        changed |= addEnchantIfMissing(cfg, "cuong_ep", "&5&lCưỡng Ép", "su_thi", 3, "SWORD",
+        changed |= addEnchantIfMissing(cfg, "cuong_ep", "&5&lCưỡng Ép", "su_thi", "SWORD", "ATTACK", 0.30, 0, 3, false, false,
                 List.of("&7Đánh trúng ép địch đổi ô Hotbar", "&7và gây làm chậm cực mạnh."));
-        changed |= addEnchantIfMissing(cfg, "khoi_hoa", "&a&lKhối Hóa", "su_thi", 5, "PICKAXE",
+        changed |= addEnchantIfMissing(cfg, "khoi_hoa", "&a&lKhối Hóa", "su_thi", "PICKAXE", "MINE", 0.20, 0, 5, false, false,
                 List.of("&7Đào quặng rơi thẳng ra Block nguyên liệu."));
-        changed |= addEnchantIfMissing(cfg, "bao_hanh", "&9&lBảo Hành", "hiem", 2, "ALL",
+        changed |= addEnchantIfMissing(cfg, "bao_hanh", "&9&lBảo Hành", "hiem", "ALL", "PASSIVE", 1.0, 0, 2, false, false,
                 List.of("&7Tự hồi 50-100% độ bền khi dưới 5%", "&7và tiêu hao 1 cấp sách."));
-        changed |= addEnchantIfMissing(cfg, "chuc_phuc", "&d&lChúc Phúc", "thuong", 5, "ARMOR",
+        changed |= addEnchantIfMissing(cfg, "chuc_phuc", "&d&lChúc Phúc", "thuong", "ARMOR", "PASSIVE", 1.0, 0, 5, false, false,
                 List.of("&7Hồi phục sinh lực thụ động theo thời gian."));
 
         if (changed) {
             try {
                 cfg.save(file);
-                getLogger().info("Da dong bo cac sach moi vao enchants.yml!");
+                getLogger().info("Da dong bo 11 sach moi vao enchants.yml!");
             } catch (IOException e) {
                 getLogger().warning("Khong the luu enchants.yml: " + e.getMessage());
             }
         }
     }
 
-    private boolean addEnchantIfMissing(FileConfiguration cfg, String id, String name, String tier, int maxLevel, String appliesTo, List<String> desc) {
+    private boolean addEnchantIfMissing(FileConfiguration cfg, String id, String displayName, String tier,
+                                        String target, String trigger, double chance, int cooldown,
+                                        int maxLevel, boolean activeSkill, boolean forbidden, List<String> desc) {
+        boolean modified = false;
         String path = "enchants." + id;
-        if (cfg.contains(path)) return false;
-        cfg.set(path + ".name", name);
-        cfg.set(path + ".tier", tier);
-        cfg.set(path + ".max-level", maxLevel);
-        cfg.set(path + ".applies-to", appliesTo);
-        cfg.set(path + ".description", desc);
-        return true;
+        if (!cfg.contains(path)) {
+            cfg.set(path + ".display_name", displayName);
+            cfg.set(path + ".target", target);
+            cfg.set(path + ".description", desc);
+            cfg.set(path + ".trigger", trigger);
+            cfg.set(path + ".chance", chance);
+            cfg.set(path + ".cooldown", cooldown);
+            cfg.set(path + ".max_level", maxLevel);
+            cfg.set(path + ".active_skill", activeSkill);
+            if (forbidden) {
+                cfg.set(path + ".forbidden", true);
+            }
+            cfg.set(path + ".actions", Collections.emptyList());
+            modified = true;
+        }
+
+        String poolPath = "random_tiers." + tier + ".pool";
+        if (cfg.contains(poolPath)) {
+            List<String> pool = cfg.getStringList(poolPath);
+            if (!pool.contains(id)) {
+                pool.add(id);
+                cfg.set(poolPath, pool);
+                modified = true;
+            }
+        }
+        return modified;
     }
 
     @Override
