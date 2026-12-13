@@ -38,7 +38,7 @@ public class ForbiddenManager implements Listener {
     private final EnchantCraftPlugin plugin;
 
     // Danh sách 7 tuyệt học Cấm Kỵ độc bản toàn server
-    private static final Set<String> FORBIDDEN_IDS = Set.of(
+    public static final Set<String> FORBIDDEN_IDS = Set.of(
             "vu_dieu_nguyen_tu",
             "van_kiem_trieu_lai",
             "thich_nghi",
@@ -126,10 +126,28 @@ public class ForbiddenManager implements Listener {
     }
 
     public void releaseForbidden(String enchantId) {
-        if (enchantId == null) return;
+        release(enchantId);
+    }
+
+    public boolean release(String enchantId) {
+        if (enchantId == null) return false;
         if (claimedForbidden.remove(enchantId.toLowerCase()) != null) {
             saveData();
+            return true;
         }
+        return false;
+    }
+
+    public boolean unclaim(String enchantId) {
+        return release(enchantId);
+    }
+
+    public boolean reset(String enchantId) {
+        return release(enchantId);
+    }
+
+    public boolean removeOwner(String enchantId) {
+        return release(enchantId);
     }
 
     public void releasePlayerForbidden(UUID playerUuid) {
@@ -137,6 +155,10 @@ public class ForbiddenManager implements Listener {
         if (claimedForbidden.entrySet().removeIf(entry -> playerUuid.equals(entry.getValue()))) {
             saveData();
         }
+    }
+
+    public void resetAll() {
+        resetAllForbidden();
     }
 
     public void resetAllForbidden() {
