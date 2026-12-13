@@ -129,6 +129,28 @@ public class ForbiddenManager implements Listener {
         release(enchantId);
     }
 
+    public void releaseForbidden(Player player, String enchantId) {
+        if (enchantId == null) return;
+        String key = enchantId.toLowerCase();
+        UUID owner = claimedForbidden.get(key);
+        if (owner == null || player == null || owner.equals(player.getUniqueId()) || player.isOp()) {
+            if (claimedForbidden.remove(key) != null) {
+                saveData();
+            }
+        }
+    }
+
+    public void releaseForbidden(UUID playerUuid, String enchantId) {
+        if (enchantId == null) return;
+        String key = enchantId.toLowerCase();
+        UUID owner = claimedForbidden.get(key);
+        if (owner == null || playerUuid == null || owner.equals(playerUuid)) {
+            if (claimedForbidden.remove(key) != null) {
+                saveData();
+            }
+        }
+    }
+
     public boolean release(String enchantId) {
         if (enchantId == null) return false;
         if (claimedForbidden.remove(enchantId.toLowerCase()) != null) {
@@ -152,6 +174,12 @@ public class ForbiddenManager implements Listener {
 
     public boolean removeOwner(String enchantId) {
         return release(enchantId);
+    }
+
+    public void releasePlayerForbidden(Player player) {
+        if (player != null) {
+            releasePlayerForbidden(player.getUniqueId());
+        }
     }
 
     public void releasePlayerForbidden(UUID playerUuid) {
