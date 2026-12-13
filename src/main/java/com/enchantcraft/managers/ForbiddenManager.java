@@ -107,13 +107,11 @@ public class ForbiddenManager implements Listener {
         String key = enchantId.toLowerCase();
         if (!FORBIDDEN_IDS.contains(key)) return true;
 
-        // Kiểm tra xem Cấm Kỵ này đã có người khác sở hữu chưa
         UUID currentOwner = claimedForbidden.get(key);
         if (currentOwner != null && !currentOwner.equals(player.getUniqueId())) {
             return false;
         }
 
-        // Kiểm tra xem người chơi này đã sở hữu một Cấm Kỵ khác chưa (mỗi người tối đa 1 Cấm Kỵ)
         String ownedByPlayer = getPlayerForbidden(player.getUniqueId());
         return ownedByPlayer == null || ownedByPlayer.equals(key);
     }
@@ -136,16 +134,7 @@ public class ForbiddenManager implements Listener {
 
     public void releasePlayerForbidden(UUID playerUuid) {
         if (playerUuid == null) return;
-        boolean changed = false;
-        Iterator> it = claimedForbidden.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, UUID> entry = it.next();
-            if (playerUuid.equals(entry.getValue())) {
-                it.remove();
-                changed = true;
-            }
-        }
-        if (changed) {
+        if (claimedForbidden.entrySet().removeIf(entry -> playerUuid.equals(entry.getValue()))) {
             saveData();
         }
     }
@@ -164,20 +153,17 @@ public class ForbiddenManager implements Listener {
     public void tickForbiddenStates() {
         long now = System.currentTimeMillis();
 
-        // Reset Thích Nghi nếu sau 15 giây không nhận sát thương
-        Iterator> it = adaptationStates.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<UUID, AdaptationState> entry = it.next();
-            AdaptationState state = entry.getValue();
-            if (now - state.lastDamageMillis >= 15_000L) {
-                it.remove();
+        adaptationStates.entrySet().removeIf(entry -> {
+            if (now - entry.getValue().lastDamageMillis >= 15_000L) {
                 Player p = Bukkit.getPlayer(entry.getKey());
                 if (p != null && p.isOnline()) {
                     p.playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 0.8f, 1.3f);
                     p.sendActionBar(Component.text("☸ [Thích Nghi] Đã đặt lại toàn bộ tầng thích nghi sau 15s!", NamedTextColor.GRAY));
                 }
+                return true;
             }
-        }
+            return false;
+        });
     }
 
     // =========================================================================
@@ -206,7 +192,6 @@ public class ForbiddenManager implements Listener {
         player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 200, 2));
         player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 200, 3));
 
-        // Bộc phát toàn bộ kỹ năng chủ động trên trang bị (đã chặn các chiêu Cấm Kỵ hủy diệt trong EnchantManager)
         LivingEntity nearest = null;
         double bestDist = Double.MAX_VALUE;
         for (Entity e : player.getNearbyEntities(16.0, 8.0, 16.0)) {
@@ -220,7 +205,6 @@ public class ForbiddenManager implements Listener {
         }
         plugin.getEnchantManager().forceTriggerAllActiveSkills(player, nearest);
 
-        // Hết 10 giây cuồng bạo sẽ chịu phản phệ kiệt sức trong 4 giây
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -253,7 +237,6 @@ public class ForbiddenManager implements Listener {
 
         int currentStacks = state.stacksBySource.getOrDefault(sourceKey, 0);
         if (currentStacks > 0) {
-            // Giảm 20% sát thương mỗi tầng, tối đa 80% (4 tầng)
             double reduction = Math.min(0.80, currentStacks * 0.20);
             event.setDamage(event.getDamage() * (1.0 - reduction));
         }
@@ -287,7 +270,6 @@ public class ForbiddenManager implements Listener {
         EnchantManager em = plugin.getEnchantManager();
         ItemStack hand = killer.getInventory().getItemInMainHand();
 
-        // Sát Thủ: hạ gục mục tiêu hồi phục mạnh và tăng tốc
         if (em.getEnchantLevel(hand, "sat_thu") > 0 && canHoldForbidden(killer, "sat_thu")) {
             killer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 2));
             killer.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 80, 2));
