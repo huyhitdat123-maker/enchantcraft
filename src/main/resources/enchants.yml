@@ -12,7 +12,7 @@ random_tiers:
       - "EMERALD:2"
     broadcast: false
     lore:
-      - "&7Quay hên xui nhận 1 trong 104 cuốn từ mọi bậc:"
+      - "&7Quay hên xui nhận 1 trong 107 cuốn từ mọi bậc:"
       - "&f• Thường: 50% &7| &bHiếm: 28% &7| &dSử Thi: 14%"
       - "&6• Huyền Thoại: 5% &7| &cTruyền Thuyết: 2%"
       - "&4• Vô Song: 0.8% &7| &5Thượng Cổ: 0.2%"
@@ -109,7 +109,7 @@ random_tiers:
       - "ANCIENT_DEBRIS:1"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(21 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(22 cuốn):"
       - "&8Phân rã hoàn lại: &a+30 Cấp XP &7+ &c1 Mảnh Vỡ Cổ Đại"
     pool:
       - "dao_mach_quang"
@@ -133,6 +133,7 @@ random_tiers:
       - "ban_tia"
       - "hut_mau"
       - "cuong_ep"
+      - "tu_long"
 
   huyen_thoai:
     display_name: "&6&lGói Sách: Huyền Thoại"
@@ -144,7 +145,7 @@ random_tiers:
       - "NETHERITE_INGOT:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(10 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(11 cuốn):"
       - "&8Phân rã hoàn lại: &a+50 Cấp XP &7+ &81 Thỏi Netherite"
     pool:
       - "dao_3x3"
@@ -157,6 +158,7 @@ random_tiers:
       - "long_no"
       - "sau_nong"
       - "chat_luong_cao"
+      - "doan_lang"
 
   truyen_thuyet:
     display_name: "&c&lGói Sách: Truyền Thuyết"
@@ -193,7 +195,7 @@ random_tiers:
       - "NETHER_STAR:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(10 cuốn):"
+      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(11 cuốn):"
       - "&8Phân rã hoàn lại: &a+120 Cấp XP &7+ &f1 Sao Nether"
     pool:
       - "kiem_than"
@@ -206,6 +208,7 @@ random_tiers:
       - "ao_anh_tram"
       - "nguc_tu_vinh_hang"
       - "boc_pha"
+      - "tung_hoanh"
 
   thuong_co:
     display_name: "&5&lGói Sách: Thượng Cổ"
@@ -238,9 +241,9 @@ random_tiers:
       - "NETHER_STAR:3"
     broadcast: true
     lore:
-      - "&7Triệu hồi 1 trong &46 Tuyệt Học Cấm Kỵ &7độc bản toàn server:"
+      - "&7Triệu hồi 1 trong &47 Tuyệt Học Cấm Kỵ &7độc bản toàn server:"
       - "&c• Vũ Điệu Nguyên Tử | Vạn Kiếm Triều Lai | Thích Nghi"
-      - "&c• Mất Kiểm Soát | Sát Thủ | Hiến Tế"
+      - "&c• Mất Kiểm Soát | Sát Thủ | Hiến Tế | Tiêu Thiên"
     pool:
       - "vu_dieu_nguyen_tu"
       - "van_kiem_trieu_lai"
@@ -248,12 +251,13 @@ random_tiers:
       - "mat_kiem_soat"
       - "sat_thu"
       - "hien_te"
+      - "kiem_chi_cuc_tieu_thien"
 
 # ==============================================================================
-# DANH SÁCH 110 PHÙ PHÉP (104 PHÙ PHÉP + 6 CẤM KỴ)
+# DANH SÁCH 114 PHÙ PHÉP (107 PHÙ PHÉP + 7 CẤM KỴ)
 # ==============================================================================
 enchants:
-  # -------------------- 0. 6 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
+  # -------------------- 0. 7 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
   vu_dieu_nguyen_tu:
     display_name: "Vũ Điệu Nguyên Tử"
     target: FISHING_ROD
@@ -326,6 +330,18 @@ enchants:
     cooldown: 120
     max_level: 1
     active_skill: false
+    forbidden: true
+    actions: []
+
+  kiem_chi_cuc_tieu_thien:
+    display_name: "Kiếm Chi Cực: Tiêu Thiên"
+    target: SWORD
+    description: "[Cấm Kỵ] Ngồi + Chuột phải bật nhảy bốc cháy kim diễm, hợp nhất 8 cự kiếm vàng giáng thiên hỏa hủy diệt diện rộng"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 35
+    max_level: 1
+    active_skill: true
     forbidden: true
     actions: []
 
@@ -850,7 +866,7 @@ enchants:
     active_skill: false
     actions: []
 
-  # -------------------- 3. BẬC SỬ THI (21 CUỐN) --------------------
+  # -------------------- 3. BẬC SỬ THI (22 CUỐN) --------------------
   dao_mach_quang:
     display_name: "Thợ Mỏ Thần Tốc"
     target: TOOL
@@ -1091,7 +1107,18 @@ enchants:
     active_skill: false
     actions: []
 
-  # -------------------- 4. BẬC HUYỀN THOẠI (10 CUỐN) --------------------
+  tu_long:
+    display_name: "Tù Long"
+    target: SWORD
+    description: "[Kỹ năng] Chuột phải kiếm triệu hồi 6 đại thủy kiếm tạo vòi rồng thủy mặc và gọi Hắc Long hút nghiền kẻ địch"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 6
+    max_level: 3
+    active_skill: true
+    actions: []
+
+  # -------------------- 4. BẬC HUYỀN THOẠI (11 CUỐN) --------------------
   dao_3x3:
     display_name: "Đào Hầm 3x3"
     target: TOOL
@@ -1205,6 +1232,17 @@ enchants:
     cooldown: 0
     max_level: 3
     active_skill: false
+    actions: []
+
+  doan_lang:
+    display_name: "Đoạn Lãng"
+    target: SWORD
+    description: "[Kỹ năng] Chuột phải tụ thế Bạt Kiếm, thuấn di xuyên tâm để lại trảm kích sao 4 cánh xuyên giáp và hất tung địch"
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 8
+    max_level: 3
+    active_skill: true
     actions: []
 
   # -------------------- 5. BẬC TRUYỀN THUYẾT & NGŨ THÁNH THÚ (11 CUỐN) --------------------
@@ -1346,7 +1384,7 @@ enchants:
     actions:
       - "WOLF_SOUL_PACK"
 
-  # -------------------- 6. BẬC VÔ SONG (10 CUỐN) --------------------
+  # -------------------- 6. BẬC VÔ SONG (11 CUỐN) --------------------
   kiem_than:
     display_name: "Kiếm Thần"
     target: SWORD
@@ -1464,6 +1502,17 @@ enchants:
     trigger: INTERACT
     chance: 1.0
     cooldown: 10
+    max_level: 3
+    active_skill: true
+    actions: []
+
+  tung_hoanh:
+    display_name: "Tung Hoành"
+    target: SWORD
+    description: "[Kỹ năng] Ngồi + Chuột phải cắm kiếm mở trận 8 hướng, bật lùi kích nổ cột dung nham phun trào"
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 12
     max_level: 3
     active_skill: true
     actions: []
