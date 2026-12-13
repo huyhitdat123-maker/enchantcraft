@@ -37,7 +37,6 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
-import org.joml.Vector3f;
 
 import java.io.File;
 import java.util.*;
@@ -571,7 +570,6 @@ public class EnchantManager implements Listener {
             }
         }
 
-        // Hàng điều khiển phía dưới (Slots 28, 30, 32, 34): Nút chọn số lần quay x1, x3, x5, x10
         int[] modes = {1, 3, 5, 10};
         int[] modeSlots = {28, 30, 32, 34};
         for (int i = 0; i < modes.length; i++) {
@@ -622,7 +620,6 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        // Cập nhật chế độ quay x1 / x3 / x5 / x10
         if (slot == 28 || slot == 30 || slot == 32 || slot == 34) {
             int newMode = switch (slot) {
                 case 30 -> 3;
@@ -752,12 +749,8 @@ public class EnchantManager implements Listener {
     // =========================================================================
 
     public void tickPassives() {
-        long now = System.currentTimeMillis();
-
-        // Cập nhật trạng thái Cấm Kỵ (reset Thích Nghi sau 15s không nhận sát thương)
         plugin.getForbiddenManager().tickForbiddenStates();
 
-        // Dọn dẹp các thực thể Bạch Long Mã bị invalid
         activeHorses.entrySet().removeIf(e -> {
             Entity ent = Bukkit.getEntity(e.getValue());
             return ent == null || !ent.isValid() || ent.isDead();
@@ -796,7 +789,6 @@ public class EnchantManager implements Listener {
                 }
             }
 
-            // Cộng +1 cấp buff nếu người chơi đang ở trong Kết Giới Sinh Tử của chính họ
             for (LifeDeathArena arena : activeArenas) {
                 if (arena.casterUuid.equals(uuid)) {
                     for (PotionEffect pe : new ArrayList<>(player.getActivePotionEffects())) {
@@ -872,7 +864,6 @@ public class EnchantManager implements Listener {
 
         boolean sneaking = player.isSneaking();
 
-        // Ưu tiên kiểm tra Sinh Tử trên Kiếm khi Ngồi + Chuột phải
         if (sneaking) {
             int sinhTuLvl = getEnchantLevel(hand, "sinh_tu");
             if (sinhTuLvl > 0) {
@@ -919,7 +910,6 @@ public class EnchantManager implements Listener {
                         player.sendActionBar(Component.text("✖ Bạn không đủ tư cách dùng Vạn Kiếm Triều Lai!", NamedTextColor.RED));
                         continue;
                     }
-                    // Ảo Ảnh Trảm kiểm tra đủ 4 ấn trước khi trừ hồi chiêu
                     if (id.equals("ao_anh_tram")) {
                         int stacks = getAoAnhStacks(player.getUniqueId());
                         if (stacks < 4) {
@@ -1015,7 +1005,6 @@ public class EnchantManager implements Listener {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
 
-        // Định Thân Thuật: khóa cứng mọi chuyển động
         if (System.currentTimeMillis() < immobilizedUntil.getOrDefault(uuid, 0L)) {
             if (event.hasChangedPosition()) {
                 event.setTo(event.getFrom());
@@ -1023,7 +1012,6 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        // Cân Đẩu Vân: Ngồi + Nhảy lên không trung để kích hoạt bay mây
         if (player.isSneaking() && !activeClouds.contains(uuid) && event.hasChangedPosition()) {
             double dy = event.getTo().getY() - event.getFrom().getY();
             if (dy > 0.25 && !player.isOnGround()) {
@@ -1090,12 +1078,8 @@ public class EnchantManager implements Listener {
             if (h != null) h.remove();
         }
 
-        // Xử lý nếu người chơi thoát trận giữa Kết Giới Sinh Tử (tránh nhốt đối thủ vĩnh viễn)
-        Iterator<LifeDeathArena> it = activeArenas.iterator();
-        while (it.hasNext()) {
-            LifeDeathArena arena = it.next();
+        activeArenas.removeIf(arena -> {
             if (arena.involves(uuid)) {
-                it.remove();
                 UUID winnerUid = arena.casterUuid.equals(uuid) ? arena.targetUuid : arena.casterUuid;
                 Player winner = Bukkit.getPlayer(winnerUid);
                 if (winner != null && winner.isOnline()) {
@@ -1105,8 +1089,10 @@ public class EnchantManager implements Listener {
                             .append(Component.text(winner.getName(), NamedTextColor.GOLD, TextDecoration.BOLD))
                             .append(Component.text(" chiến thắng kết giới!", NamedTextColor.GRAY)));
                 }
+                return true;
             }
-        }
+            return false;
+        });
     }
 
     // =========================================================================
@@ -1117,7 +1103,6 @@ public class EnchantManager implements Listener {
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
         Entity victimEnt = event.getEntity();
 
-        // 0. Kiểm tra Warden Thức Thần (Ma Hư La Già)
         if (victimEnt instanceof Warden warden && wardenGuards.containsKey(warden.getUniqueId())) {
             WardenGuardData data = wardenGuards.get(warden.getUniqueId());
             LivingEntity rawAttacker = resolveLivingDamager(event.getDamager());
@@ -1125,7 +1110,6 @@ public class EnchantManager implements Listener {
                 event.setCancelled(true);
                 return;
             }
-            // Mahoraga Adaptation trên Warden
             String causeKey = event.getDamager() instanceof Projectile p && p.getShooter() instanceof Entity sh
                     ? sh.getType().name() : event.getDamager().getType().name();
             int hits = data.adaptHits.getOrDefault(causeKey, 0);
@@ -1143,7 +1127,6 @@ public class EnchantManager implements Listener {
             return;
         }
 
-        // Chặn Warden Thức Thần đánh nhầm chủ nhân
         if (event.getDamager() instanceof Warden warden && wardenGuards.containsKey(warden.getUniqueId())) {
             WardenGuardData data = wardenGuards.get(warden.getUniqueId());
             if (victimEnt.getUniqueId().equals(data.ownerUuid)) {
@@ -1154,13 +1137,11 @@ public class EnchantManager implements Listener {
 
         if (!(victimEnt instanceof LivingEntity victim)) return;
 
-        // Ảo Ảnh Trảm: Miễn nhiễm sát thương khi đang hóa ảo ảnh lướt chém
         if (victim instanceof Player vp && System.currentTimeMillis() < aoAnhInvulnUntil.getOrDefault(vp.getUniqueId(), 0L)) {
             event.setCancelled(true);
             return;
         }
 
-        // Thái Cực: Phản lại toàn bộ sát thương & kỹ năng ngược về kẻ tấn công với 60% sát thương gốc (giảm 40%)
         if (victim instanceof Player defender && System.currentTimeMillis() < thaiCucUntil.getOrDefault(defender.getUniqueId(), 0L)) {
             event.setCancelled(true);
             if (event.getDamager() instanceof Projectile proj) {
@@ -1212,7 +1193,6 @@ public class EnchantManager implements Listener {
                 }
             }
 
-            // Tích ấn Ảo Ảnh Trảm khi đánh thường bằng kiếm
             if (attackEnchants.containsKey("ao_anh_tram") && !(event.getDamager() instanceof Projectile)) {
                 addAoAnhStack(player);
             }
@@ -1296,9 +1276,7 @@ public class EnchantManager implements Listener {
         UUID deadUid = dead.getUniqueId();
 
         // 1. Nếu mục tiêu của Thức Thần (Ma Hư La Già) bị tiêu diệt -> Warden lập tức tan biến!
-        Iterator> wIt = wardenGuards.entrySet().iterator();
-        while (wIt.hasNext()) {
-            Map.Entry<UUID, WardenGuardData> entry = wIt.next();
+        wardenGuards.entrySet().removeIf(entry -> {
             WardenGuardData data = entry.getValue();
             if (deadUid.equals(data.targetUuid)) {
                 Entity wEnt = Bukkit.getEntity(entry.getKey());
@@ -1311,17 +1289,15 @@ public class EnchantManager implements Listener {
                 if (owner != null && owner.isOnline()) {
                     owner.sendMessage("§5§l☸ [Thức Thần] §dMa Hư La Già đã tiêu diệt §f" + dead.getName() + " §dvà tan biến!");
                 }
-                wIt.remove();
+                return true;
             }
-        }
+            return false;
+        });
 
         // 2. Nếu 1 trong 2 người trong Kết Giới Sinh Tử chết -> Giải trừ kết giới cho người chiến thắng bước ra!
         if (dead instanceof Player deadPlayer) {
-            Iterator<LifeDeathArena> aIt = activeArenas.iterator();
-            while (aIt.hasNext()) {
-                LifeDeathArena arena = aIt.next();
+            activeArenas.removeIf(arena -> {
                 if (arena.involves(deadUid)) {
-                    aIt.remove();
                     UUID winnerUid = arena.casterUuid.equals(deadUid) ? arena.targetUuid : arena.casterUuid;
                     Player winner = Bukkit.getPlayer(winnerUid);
                     String winnerName = winner != null ? winner.getName() : "Kẻ chiến thắng";
@@ -1330,8 +1306,10 @@ public class EnchantManager implements Listener {
                             .append(Component.text(" đã hạ gục ", NamedTextColor.GRAY))
                             .append(Component.text(deadPlayer.getName(), NamedTextColor.RED))
                             .append(Component.text(" và bước ra khỏi Kết Giới Sinh Tử!", NamedTextColor.GRAY)));
+                    return true;
                 }
-            }
+                return false;
+            });
         }
     }
 
@@ -1556,7 +1534,6 @@ public class EnchantManager implements Listener {
                 case "MYRIAD_SWORDS" -> triggerCrescentSwordFormation(actor);
                 case "OUT_OF_CONTROL" -> plugin.getForbiddenManager().triggerOutOfControl(actor);
 
-                // 5 SÁCH MỚI
                 case "THUC_THAN_SUMMON" -> triggerThucThanSummon(actor, target);
                 case "SINH_TU_DOMAIN" -> triggerSinhTuDomain(actor);
                 case "THAI_CUC_SHIELD" -> triggerThaiCucShield(actor, level);
@@ -2002,7 +1979,6 @@ public class EnchantManager implements Listener {
     // CÁC KỸ NĂNG ĐẶC BIỆT & 5 SÁCH MỚI
     // =========================================================================
 
-    // 1. VŨ ĐIỆU NGUYÊN TỬ: 200 QUẢ TNT RƠI & NỔ CÙNG LÚC, KHÔNG LỬA
     private void triggerAtomicDance(Player caster, double radius, int count) {
         Location center = caster.getLocation();
         World world = center.getWorld();
@@ -2013,7 +1989,6 @@ public class EnchantManager implements Listener {
 
         world.playSound(center, Sound.ENTITY_WITHER_SPAWN, 1.5f, 0.6f);
 
-        // Spawn toàn bộ 200 quả TNT ở cùng 1 độ cao trong cùng 1 tick để chạm đất và nổ đồng loạt
         double spawnY = Math.min(world.getMaxHeight() - 5, center.getY() + 40.0);
         for (int i = 0; i < count; i++) {
             double angle = ThreadLocalRandom.current().nextDouble(0, Math.PI * 2);
@@ -2031,7 +2006,6 @@ public class EnchantManager implements Listener {
         }
     }
 
-    // 2. VẠN KIẾM TRIỀU LAI: ĐÃ CÂN BẰNG SÁT THƯƠNG (0.45/TIA = 45 HP TỐI ĐA, KHÔNG PHÁ GIÁP)
     private void triggerCrescentSwordFormation(Player caster) {
         World world = caster.getWorld();
         world.playSound(caster.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.6f);
@@ -2117,7 +2091,6 @@ public class EnchantManager implements Listener {
 
                 if (lockedTarget != null && lockedTarget.isValid() && !lockedTarget.isDead()) {
                     Vector desired = lockedTarget.getLocation().add(0, 1.0, 0).toVector().subtract(loc.toVector()).normalize();
-                    // Giảm nhẹ độ bám đuổi để người chơi có kỹ năng né vẫn né được một phần
                     dir = dir.multiply(0.72).add(desired.multiply(0.28)).normalize();
                 }
 
@@ -2127,7 +2100,6 @@ public class EnchantManager implements Listener {
 
                 for (Entity e : loc.getWorld().getNearbyEntities(loc, 0.85, 0.85, 0.85)) {
                     if (e instanceof LivingEntity le && le != caster && !(le instanceof ArmorStand) && !le.isDead()) {
-                        // Sát thương chuẩn cân bằng 0.45/tia (tối đa 45 HP = 22.5 tim nếu trúng đủ 100 tia) và KHÔNG trừ độ bền giáp
                         dealTrueDamage(caster, le, 0.45);
                         loc.getWorld().spawnParticle(Particle.CRIT, loc, 3, 0.15, 0.15, 0.15, 0.05);
                         cancel();
@@ -2138,7 +2110,6 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 0L, 1L);
     }
 
-    // 3. THANH LONG (BUFF): QUẢ CẦU SẤM SÉT KÉO CHÙM SÉT DÀY ĐẶC THEO SAU
     private void launchThanhLongOrb(Player caster, int level) {
         Snowball orb = caster.launchProjectile(Snowball.class);
         orb.setVelocity(caster.getLocation().getDirection().multiply(1.7));
@@ -2174,7 +2145,6 @@ public class EnchantManager implements Listener {
                 w.spawnParticle(Particle.ELECTRIC_SPARK, trailLoc, 18, 0.5, 0.5, 0.5, 0.05);
                 w.spawnParticle(Particle.END_ROD, trailLoc, 6, 0.3, 0.3, 0.3, 0.02);
 
-                // Giáng chùm 3 tia sét dày đặc dọc theo đường bay của quả cầu
                 if (ticks % 2 == 0) {
                     for (int s = 0; s < 3; s++) {
                         double rx = ThreadLocalRandom.current().nextDouble(-1.8, 1.8);
@@ -2192,7 +2162,6 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    // 4. SÁCH MỚI 1: THỨC THẦN (TRIỆU HỒI MA HƯ LA GIÀ VÔ HẠN TỚI KHI HẠ GỤC PLAYER MỤC TIÊU)
     private void triggerThucThanSummon(Player owner, LivingEntity attacker) {
         AttributeInstance playerMaxAttr = owner.getAttribute(Attribute.MAX_HEALTH);
         double playerMax = playerMaxAttr != null ? playerMaxAttr.getValue() : 20.0;
@@ -2247,7 +2216,6 @@ public class EnchantManager implements Listener {
                 .append(Component.text(owner.getName(), NamedTextColor.LIGHT_PURPLE))
                 .append(Component.text(" đã triệu hồi Ma Hư La Già truy sát mục tiêu tới chết!", NamedTextColor.GRAY)));
 
-        // Vòng lặp vô hạn cho tới khi Warden tiêu diệt được player mục tiêu hoặc bị hạ gục
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -2264,7 +2232,6 @@ public class EnchantManager implements Listener {
                     Entity tEnt = Bukkit.getEntity(data.targetUuid);
                     if (tEnt instanceof Player tp) {
                         if (!tp.isOnline() || tp.isDead()) {
-                            // Mục tiêu đã chết hoặc thoát -> Warden hoàn thành nhiệm vụ và biến mất
                             warden.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, warden.getLocation().add(0, 1.5, 0), 35, 0.8, 1.0, 0.8, 0.08);
                             warden.remove();
                             wardenGuards.remove(warden.getUniqueId());
@@ -2277,7 +2244,6 @@ public class EnchantManager implements Listener {
                     }
                 }
 
-                // Hack map 40 block: quét phát sáng xuyên tường và khóa mục tiêu
                 for (Entity e : warden.getNearbyEntities(40.0, 25.0, 40.0)) {
                     if (e instanceof LivingEntity le && !le.getUniqueId().equals(data.ownerUuid) && !(le instanceof ArmorStand) && !le.isDead()) {
                         if (le instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR)) {
@@ -2299,7 +2265,6 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 10L, 10L);
     }
 
-    // 5. SÁCH MỚI 2: SINH TỬ (KẾT GIỚI BÁN KÍNH 20 BLOCK = ĐƯỜNG KÍNH 40 BLOCK, NHỐT VĨNH VIỄN TỚI KHI 1 NGƯỜI CHẾT)
     private boolean triggerSinhTuDomain(Player caster) {
         if (isInLifeDeathArena(caster.getUniqueId())) {
             caster.sendActionBar(Component.text("✖ Bạn đang ở trong một Kết Giới Sinh Tử rồi!", NamedTextColor.RED));
@@ -2318,11 +2283,10 @@ public class EnchantManager implements Listener {
         }
 
         Location midpoint = caster.getLocation().clone().add(targetPlayer.getLocation()).multiply(0.5);
-        double radius = 20.0; // Đường kính tối đa 40 block
+        double radius = 20.0;
         LifeDeathArena arena = new LifeDeathArena(caster.getUniqueId(), targetPlayer.getUniqueId(), midpoint, radius);
         activeArenas.add(arena);
 
-        // Người dùng được +1 cấp cho toàn bộ buff hiện có
         for (PotionEffect pe : new ArrayList<>(caster.getActivePotionEffects())) {
             if (isPositivePotion(pe.getType()) && pe.getAmplifier() < 4) {
                 caster.addPotionEffect(new PotionEffect(pe.getType(), pe.getDuration(), pe.getAmplifier() + 1, pe.isAmbient(), pe.hasParticles()));
@@ -2337,7 +2301,6 @@ public class EnchantManager implements Listener {
                 .append(Component.text(targetPlayer.getName(), NamedTextColor.RED, TextDecoration.BOLD))
                 .append(Component.text(" vào Kết Giới Sinh Tử 40 block — Chỉ kẻ chiến thắng mới được bước ra!", NamedTextColor.GRAY)));
 
-        // Vòng lặp duy trì kết giới vĩnh viễn tới khi 1 trong 2 người chết
         new BukkitRunnable() {
             int tick = 0;
 
@@ -2357,7 +2320,6 @@ public class EnchantManager implements Listener {
                     return;
                 }
 
-                // Hiển thị ranh giới vòng tròn đường kính 40 block (bán kính 20 block)
                 if (tick % 4 == 0) {
                     double baseY = Math.min(p1.getLocation().getY(), p2.getLocation().getY()) + 1.0;
                     for (int deg = 0; deg < 360; deg += 12) {
@@ -2399,9 +2361,8 @@ public class EnchantManager implements Listener {
         }
     }
 
-    // 6. SÁCH MỚI 3: THÁI CỰC (PHẢN LẠI TẤT CẢ SKILL & SÁT THƯƠNG GIẢM 40% = PHẢN 60%)
     private void triggerThaiCucShield(Player caster, int level) {
-        int durationTicks = 80 + (level - 1) * 10; // 4s / 4.5s / 5s
+        int durationTicks = 80 + (level - 1) * 10;
         thaiCucUntil.put(caster.getUniqueId(), System.currentTimeMillis() + durationTicks * 50L);
 
         caster.playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 1.0f, 1.4f);
@@ -2430,7 +2391,6 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 0L, 2L);
     }
 
-    // 7. SÁCH MỚI 4: ẢO ÁNH TRẢM (TÍCH 4 ẤN ĐÁNH THƯỜNG -> HÓA ẢO ẢNH BẤT TỬ LƯỚT CHÉM 5 NHÁT VÀ VỀ CHỖ CŨ)
     private void addAoAnhStack(Player player) {
         UUID uid = player.getUniqueId();
         long now = System.currentTimeMillis();
@@ -2524,16 +2484,12 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 0L, 3L);
     }
 
-
     private void triggerBocPhaSlam(Player caster, int level) {
         UUID uid = caster.getUniqueId();
         World w = caster.getWorld();
         Location startLoc = caster.getLocation();
 
-        // Miễn nhiễm sát thương rơi trong suốt pha nhảy & lao xuống
         noFallTemp.add(uid);
-
-        // 1. Nhảy THẲNG ĐỨNG lên cao đúng 15 block (không đẩy ngang)
         caster.setVelocity(new Vector(0, 1.71, 0));
 
         w.spawnParticle(Particle.CLOUD, startLoc.clone().add(0, 0.2, 0), 30, 0.6, 0.1, 0.6, 0.12);
@@ -2541,7 +2497,6 @@ public class EnchantManager implements Listener {
         w.playSound(startLoc, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.3f, 0.85f);
         caster.sendActionBar(Component.text("⚡ [Bộc Phá] BẬT THẲNG 15 BLOCK — ĐANG QUÉT MỤC TIÊU!", NamedTextColor.GOLD, TextDecoration.BOLD));
 
-        // Tỉ lệ tái sử dụng kỹ năng: Cấp I = 40%, Cấp II = 50%, Cấp III = 60%
         double resetChance = 0.30 + level * 0.10;
 
         new BukkitRunnable() {
@@ -2560,7 +2515,6 @@ public class EnchantManager implements Listener {
 
                 Location cur = caster.getLocation();
 
-                // Giai đoạn 1 (~18 tick = 0.9s): bay thẳng đứng lên đạt đỉnh 15 block
                 if (!diving) {
                     w.spawnParticle(Particle.SOUL_FIRE_FLAME, cur.clone().add(0, 0.2, 0), 6, 0.2, 0.1, 0.2, 0.02);
 
@@ -2571,7 +2525,6 @@ public class EnchantManager implements Listener {
                     if (reachedApex) {
                         diving = true;
 
-                        // 2. Đạt đỉnh 15 block -> Quét mục tiêu trong 25 block (ƯU TIÊN TUYỆT ĐỐI PLAYER TRƯỚC MOB)
                         Player bestPlayer = null;
                         double bestPlayerScore = Double.MAX_VALUE;
                         LivingEntity bestMob = null;
@@ -2622,7 +2575,6 @@ public class EnchantManager implements Listener {
                     return;
                 }
 
-                // Giai đoạn 2: Lao theo đường chéo THẲNG TẮP từ trên không xuống mục tiêu
                 Location aimPoint = (lockedTarget != null && !lockedTarget.isDead() && lockedTarget.getWorld().equals(w))
                         ? lockedTarget.getLocation().add(0, lockedTarget.getHeight() * 0.5, 0)
                         : (fallbackGround != null ? fallbackGround : startLoc);
@@ -2637,12 +2589,10 @@ public class EnchantManager implements Listener {
                     caster.setVelocity(diveDir.multiply(2.45));
                 }
 
-                // Nạp fallDistance để kích hoạt cơ chế đập Chùy (Mace Smash) của Minecraft 1.21.11
                 caster.setFallDistance(16.0f + level * 3.0f);
                 w.spawnParticle(Particle.CRIT, cur.clone().add(0, 0.5, 0), 10, 0.15, 0.15, 0.15, 0.05);
                 w.spawnParticle(Particle.CLOUD, cur.clone().add(0, 0.5, 0), 5, 0.15, 0.15, 0.15, 0.02);
 
-                // 3. Chạm mục tiêu hoặc chạm đất -> Tự động kích hoạt đòn đánh Mace
                 boolean hitTarget = lockedTarget != null && !lockedTarget.isDead() && distToAim <= 3.6;
                 boolean hitGround = caster.isOnGround() && ticks >= 20;
 
@@ -2660,7 +2610,6 @@ public class EnchantManager implements Listener {
                         caster.attack(lockedTarget);
                     }
 
-                    // Sóng xung kích đập Chùy diện rộng 4.5 block quanh điểm rơi
                     double slamBonusDamage = 6.0 + level * 3.0;
                     boolean hitAnyEntity = hitTarget;
                     for (Entity nearby : w.getNearbyEntities(impactLoc, 4.5, 3.0, 4.5)) {
@@ -2683,7 +2632,6 @@ public class EnchantManager implements Listener {
                     w.spawnParticle(Particle.BLOCK, impactLoc, 45, 1.8, 0.3, 1.8, 0.2, impactLoc.clone().subtract(0, 1, 0).getBlock().getBlockData());
                     w.playSound(impactLoc, Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.5f, 1.0f);
 
-                    // 4. Tỉ lệ tái sử dụng kỹ năng (xóa hồi chiêu ngay lập tức)
                     if (hitAnyEntity && ThreadLocalRandom.current().nextDouble() < resetChance) {
                         Map<String, Long> cdMap = cooldowns.get(uid);
                         if (cdMap != null) {
@@ -2707,7 +2655,6 @@ public class EnchantManager implements Listener {
         }.runTaskTimer(plugin, 0L, 1L);
     }
 
-    // 8. SÁCH MỚI 5: BẠCH LONG MÃ (TRIỆU HỒI NGỰA THUẦN HÓA SIÊU TỐC & LƯỚT TRÊN NƯỚC)
     private void summonBachLongMa(Player caster, int level) {
         UUID prevHorse = activeHorses.remove(caster.getUniqueId());
         if (prevHorse != null) {
@@ -2769,7 +2716,6 @@ public class EnchantManager implements Listener {
                 Location hLoc = horse.getLocation();
                 hLoc.getWorld().spawnParticle(Particle.CLOUD, hLoc.clone().add(0, 0.2, 0), 2, 0.25, 0.05, 0.25, 0.01);
 
-                // Hỗ trợ phi lướt trên mặt nước
                 Block below = hLoc.clone().subtract(0, 0.2, 0).getBlock();
                 if (below.getType() == Material.WATER || horse.isInWater()) {
                     Vector vel = horse.getVelocity();
@@ -3160,7 +3106,6 @@ public class EnchantManager implements Listener {
     private void dealTrueDamage(Player attacker, LivingEntity target, double amount) {
         if (target == null || target.isDead()) return;
 
-        // Kiểm tra Thái Cực trên mục tiêu: phản lại 60% sát thương chuẩn ngược về người ra đòn!
         if (target instanceof Player defender && System.currentTimeMillis() < thaiCucUntil.getOrDefault(defender.getUniqueId(), 0L)) {
             if (attacker != null && attacker != defender && !damageRecursionGuard.contains(defender.getUniqueId())) {
                 double reflected = amount * 0.60;
