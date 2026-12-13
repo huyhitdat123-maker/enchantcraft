@@ -30,7 +30,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.io.File;
 import java.util.*;
@@ -51,6 +55,12 @@ public class CombatAndToolEnchantListener implements Listener {
     private final Map<UUID, Long> sauNongCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Long> hutMauDashCooldown = new ConcurrentHashMap<>();
     private final Map<UUID, Long> hienTeCooldown = new ConcurrentHashMap<>();
+
+    // Cooldown 4 sách Khổ Kiếm Điếu Pháp (ép vào Kiếm)
+    private final Map<UUID, Long> tuLongCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> doanLangCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> tungHoanhCooldown = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> tieuThienCooldown = new ConcurrentHashMap<>();
 
     // Trạng thái Bộc Phá (Mace) & chống đệ quy sát thương
     private final Set<UUID> bocPhaAirborne = ConcurrentHashMap.newKeySet();
@@ -90,7 +100,7 @@ public class CombatAndToolEnchantListener implements Listener {
     public CombatAndToolEnchantListener(JavaPlugin plugin, ForbiddenManager forbiddenManager) {
         this.plugin = plugin;
         this.forbiddenManager = forbiddenManager;
-        this.customEnchantsKey = new NamespacedKey(plugin, "custom_enchants");
+        this.customEnchantsKey = new NamespacedKey(plugin, "ec_item_enchants");
         this.satThuArrowKey = new NamespacedKey(plugin, "sat_thu_true_damage");
         reloadEnchantsConfig();
         startTasks();
@@ -110,7 +120,6 @@ public class CombatAndToolEnchantListener implements Listener {
             public void run() {
                 long now = System.currentTimeMillis();
 
-                // 1. Thanh tụ lực Sát Thủ khi giữ chuột phải kéo cung
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     UUID uuid = p.getUniqueId();
                     if (satThuChargeStart.containsKey(uuid)) {
@@ -128,7 +137,6 @@ public class CombatAndToolEnchantListener implements Listener {
                         }
                     }
 
-                    // 2. Theo dõi lao xuống của Bộc Phá (Mace)
                     if (bocPhaAirborne.contains(uuid)) {
                         Long expire = bocPhaExpire.get(uuid);
                         if (expire != null && now > expire) {
@@ -151,7 +159,6 @@ public class CombatAndToolEnchantListener implements Listener {
                             }
                         }
 
-                        // Nếu đang rơi xuống và chạm gần mục tiêu khóa hoặc chạm đất
                         if (p.getVelocity().getY() < 0.05) {
                             if (locked != null && p.getLocation().distanceSquared(locked.getLocation()) <= 10.5) {
                                 triggerBocPhaImpact(p, locked, level);
@@ -172,19 +179,16 @@ public class CombatAndToolEnchantListener implements Listener {
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     UUID uuid = p.getUniqueId();
 
-                    // Chúc Phúc (hồi máu thụ động khi mặc giáp)
                     int chucPhucLv = getHighestArmorLevel(p, "chuc_phuc");
                     if (chucPhucLv > 0 && !p.isDead() && p.getHealth() > 0) {
                         healPlayer(p, 0.4 * chucPhucLv);
                     }
 
-                    // Bạch Hổ (tăng tốc chạy khi cầm vũ khí)
                     int bachHoLv = getValidLevel(p, p.getInventory().getItemInMainHand(), "bach_ho");
                     if (bachHoLv > 0) {
                         p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 35, Math.min(1, bachHoLv - 1), true, false));
                     }
 
-                    // Hiến Tế: đếm ngược 36 giây bất tử
                     Long immortalEnd = hienTeImmortalUntil.get(uuid);
                     if (immortalEnd != null) {
                         long leftMs = immortalEnd - now;
@@ -205,7 +209,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     // =========================================================================
-    // 1. SỰ KIỆN CHUỘT PHẢI: BỘC PHÁ (MACE), SÁT THỦ (BOW), SÁU NÒNG, HÚT MÁU DASH
+    // 1. SỰ KIỆN CHUỘT PHẢI: KHỔ KIẾM ĐIẾU PHÁP (KIẾM), BỘC PHÁ, SÁT THỦ, SÁU NÒNG, HÚT MÁU
     // =========================================================================
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = false)
     public void onPlayerInteract(PlayerInteractEvent event) {
@@ -217,7 +221,68 @@ public class CombatAndToolEnchantListener implements Listener {
         ItemStack item = player.getInventory().getItemInMainHand();
         if (item.getType().isAir()) return;
 
-        // A. BỘC PHÁ (MACE) - Nhảy cao 10 block, khóa Player trong 25 block, lao xuống đập
+        // A. 4 SÁCH KHỔ KIẾM ĐIẾU PHÁP (ÉP VÀO KIẾM - SWORD)
+        if (item.getType().name().endsWith("_SWORD")) {
+            UUID uuid = player.getUniqueId();
+            long now = System.currentTimeMillis();
+            boolean sneaking = player.isSneaking();
+
+            if (!sneaking) {
+                int tuLongLv = getValidLevel(player, item, "tu_long");
+                int doanLangLv = getValidLevel(player, item, "doan_lang");
+
+                if (tuLongLv > 0 || doanLangLv > 0) {
+                    event.setCancelled(true);
+                    long tuLongCd = tuLongCooldown.getOrDefault(uuid, 0L);
+                    long doanLangCd = doanLangCooldown.getOrDefault(uuid, 0L);
+
+                    if (tuLongLv > 0 && now >= tuLongCd) {
+                        tuLongCooldown.put(uuid, now + 6_000L);
+                        castTuLong(player, tuLongLv);
+                        return;
+                    }
+                    if (doanLangLv > 0 && now >= doanLangCd) {
+                        doanLangCooldown.put(uuid, now + 8_000L);
+                        castDoanLang(player, doanLangLv);
+                        return;
+                    }
+                    if (tuLongLv > 0) {
+                        player.sendActionBar(Component.text(String.format("⏳ Tù Long hồi chiêu: %.1fs", (tuLongCd - now) / 1000.0), NamedTextColor.AQUA));
+                    } else {
+                        player.sendActionBar(Component.text(String.format("⏳ Đoạn Lãng hồi chiêu: %.1fs", (doanLangCd - now) / 1000.0), NamedTextColor.DARK_GRAY));
+                    }
+                    return;
+                }
+            } else {
+                int tieuThienLv = getValidLevel(player, item, "kiem_chi_cuc_tieu_thien");
+                int tungHoanhLv = getValidLevel(player, item, "tung_hoanh");
+
+                if (tieuThienLv > 0 || tungHoanhLv > 0) {
+                    event.setCancelled(true);
+                    long tieuThienCd = tieuThienCooldown.getOrDefault(uuid, 0L);
+                    long tungHoanhCd = tungHoanhCooldown.getOrDefault(uuid, 0L);
+
+                    if (tieuThienLv > 0 && now >= tieuThienCd) {
+                        tieuThienCooldown.put(uuid, now + 35_000L);
+                        castTieuThien(player);
+                        return;
+                    }
+                    if (tungHoanhLv > 0 && now >= tungHoanhCd) {
+                        tungHoanhCooldown.put(uuid, now + 12_000L);
+                        castTungHoanh(player, tungHoanhLv);
+                        return;
+                    }
+                    if (tieuThienLv > 0) {
+                        player.sendActionBar(Component.text(String.format("⏳ Kiếm Chi Cực - Tiêu Thiên hồi chiêu: %.1fs", (tieuThienCd - now) / 1000.0), NamedTextColor.RED));
+                    } else {
+                        player.sendActionBar(Component.text(String.format("⏳ Tung Hoành hồi chiêu: %.1fs", (tungHoanhCd - now) / 1000.0), NamedTextColor.GOLD));
+                    }
+                    return;
+                }
+            }
+        }
+
+        // B. BỘC PHÁ (MACE)
         if (item.getType() == Material.MACE) {
             int bocPhaLv = getValidLevel(player, item, "boc_pha");
             if (bocPhaLv > 0) {
@@ -240,7 +305,7 @@ public class CombatAndToolEnchantListener implements Listener {
             }
         }
 
-        // B. SÁT THỦ (CUNG) - Bắt đầu tụ sát khí khi kéo cung
+        // C. SÁT THỦ (CUNG)
         if (item.getType() == Material.BOW) {
             int satThuLv = getValidLevel(player, item, "sat_thu");
             if (satThuLv > 0) {
@@ -248,7 +313,7 @@ public class CombatAndToolEnchantListener implements Listener {
             }
         }
 
-        // C. SÁU NÒNG (CUNG / NỎ) - Xả liên thanh 80 mũi tên (hồi chiêu 22s)
+        // D. SÁU NÒNG (CUNG / NỎ)
         if (item.getType() == Material.BOW || item.getType() == Material.CROSSBOW) {
             int sauNongLv = getValidLevel(player, item, "sau_nong");
             if (sauNongLv > 0) {
@@ -264,7 +329,7 @@ public class CombatAndToolEnchantListener implements Listener {
             }
         }
 
-        // D. HÚT MÁU CHỦ ĐỘNG (KIẾM / RÌU) - Lao tới mục tiêu phía trước & hút máu
+        // E. HÚT MÁU CHỦ ĐỘNG (KIẾM / RÌU)
         if (isMeleeWeapon(item.getType())) {
             int hutMauLv = getValidLevel(player, item, "hut_mau");
             if (hutMauLv > 0) {
@@ -279,12 +344,596 @@ public class CombatAndToolEnchantListener implements Listener {
         }
     }
 
+    // =========================================================================
+    // 4 SÁCH KHỔ KIẾM ĐIẾU PHÁP (ĐỒNG BỘ HÀNH ĐỘNG NHÂN VẬT + HIỆU ỨNG)
+    // =========================================================================
+
+    // 1. SÁCH: TÙ LONG (Gồng tụ 6 thủy kiếm -> Hất kiếm mở xoáy thủy mặc -> Giật ngược gọi Hắc Long)
+    private void castTuLong(Player player, int level) {
+        player.sendActionBar(Component.text("🐉 TÙ LONG — Hắc Long Xuất Uyên!", NamedTextColor.AQUA, TextDecoration.BOLD));
+        World world = player.getWorld();
+        Location origin = player.getLocation();
+        Vector aimDir = origin.getDirection().normalize();
+        Vector flatFwd = aimDir.clone().setY(0);
+        if (flatFwd.lengthSquared() < 0.01) flatFwd = new Vector(0, 0, 1);
+        else flatFwd.normalize();
+        Vector right = new Vector(-flatFwd.getZ(), 0, flatFwd.getX()).normalize();
+
+        RayTraceResult ray = world.rayTraceBlocks(player.getEyeLocation(), aimDir, 15.0, FluidCollisionMode.NEVER, true);
+        Location targetCenter = (ray != null && ray.getHitBlock() != null)
+                ? ray.getHitBlock().getLocation().add(0.5, 1.0, 0.5)
+                : origin.clone().add(aimDir.clone().multiply(11.0));
+
+        // Hành động 1: Khựng nhẹ tụ hai tay giữ kiếm
+        player.swingMainHand();
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 10, 2, true, false));
+        world.playSound(origin, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.4f, 1.0f);
+
+        List<ItemDisplay> swords = new ArrayList<>();
+        List<Location> startLocs = new ArrayList<>();
+        double[] offsetsX = {-2.6, -1.7, -0.8, 0.8, 1.7, 2.6};
+        double[] offsetsY = {1.4, 2.2, 2.8, 2.8, 2.2, 1.4};
+
+        for (int i = 0; i < 6; i++) {
+            Location spawnLoc = origin.clone()
+                    .subtract(flatFwd.clone().multiply(0.8))
+                    .add(right.clone().multiply(offsetsX[i]))
+                    .add(0, offsetsY[i], 0);
+            Vector toTarget = targetCenter.toVector().subtract(spawnLoc.toVector()).normalize();
+            spawnLoc.setDirection(toTarget);
+            startLocs.add(spawnLoc.clone());
+
+            ItemDisplay display = world.spawn(spawnLoc, ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.DIAMOND_SWORD));
+                d.setGlowing(true);
+                d.setGlowColorOverride(Color.AQUA);
+                d.setTransformation(new Transformation(
+                        new Vector3f(0, 0, 0),
+                        new AxisAngle4f((float) Math.toRadians(-45), 1, 0, 0),
+                        new Vector3f(1.85f, 1.85f, 1.85f),
+                        new AxisAngle4f(0, 0, 0, 1)
+                ));
+            });
+            swords.add(display);
+        }
+
+        double pierceDamage = 9.0 + level * 4.0;
+        double vortexDamage = 4.5 + level * 2.0;
+        double vortexRadius = 6.0 + level * 1.2;
+        Set<UUID> piercedTargets = new HashSet<>();
+
+        new BukkitRunnable() {
+            int tick = 0;
+            ItemDisplay blackDragonHead = null;
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || tick >= 32) {
+                    swords.forEach(Entity::remove);
+                    if (blackDragonHead != null) blackDragonHead.remove();
+                    cancel();
+                    return;
+                }
+
+                // Tick 0..5: Tụ thủy khí quanh 6 đại thủy kiếm
+                if (tick < 6) {
+                    for (Location sLoc : startLocs) {
+                        world.spawnParticle(Particle.SPLASH, sLoc, 4, 0.25, 0.25, 0.25, 0.05);
+                        world.spawnParticle(Particle.END_ROD, sLoc, 1, 0.1, 0.1, 0.1, 0.02);
+                    }
+                }
+
+                // Tick 6..12: Hành động 2 - Hất kiếm ngược lên, phóng 6 thanh kiếm lao thẳng tới mục tiêu
+                if (tick >= 6 && tick <= 12) {
+                    if (tick == 6) {
+                        player.swingMainHand();
+                        world.playSound(origin, Sound.ITEM_TRIDENT_THROW, 1.5f, 0.75f);
+                        world.playSound(origin, Sound.ENTITY_WITHER_SHOOT, 1.1f, 1.4f);
+                    }
+                    double progress = (tick - 5) / 7.0;
+                    for (int i = 0; i < swords.size(); i++) {
+                        ItemDisplay d = swords.get(i);
+                        if (!d.isValid()) continue;
+                        Location sStart = startLocs.get(i);
+                        Location cur = sStart.clone().add(targetCenter.toVector().subtract(sStart.toVector()).multiply(progress));
+                        d.teleport(cur);
+
+                        world.spawnParticle(Particle.SPLASH, cur, 6, 0.2, 0.2, 0.2, 0.08);
+                        world.spawnParticle(Particle.SWEEP_ATTACK, cur, 1, 0, 0, 0, 0);
+
+                        if (dangNoXungKich.add(player.getUniqueId())) {
+                            try {
+                                for (Entity ent : world.getNearbyEntities(cur, 2.2, 2.2, 2.2)) {
+                                    if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                        if (piercedTargets.add(target.getUniqueId())) {
+                                            target.damage(pierceDamage, player);
+                                        }
+                                        Vector drag = targetCenter.toVector().subtract(target.getLocation().toVector());
+                                        if (drag.lengthSquared() > 0.05) {
+                                            target.setVelocity(drag.normalize().multiply(0.9).setY(0.25));
+                                        }
+                                    }
+                                }
+                            } finally {
+                                dangNoXungKich.remove(player.getUniqueId());
+                            }
+                        }
+                    }
+                }
+
+                // Tick 13..31: Vòi rồng thủy mặc + Hành động 3 - Giật ngược kéo Hắc Long trồi lên!
+                if (tick >= 13) {
+                    if (tick == 13) {
+                        swords.forEach(Entity::remove);
+                        world.playSound(targetCenter, Sound.ENTITY_GENERIC_EXPLODE, 1.4f, 0.85f);
+                    }
+
+                    // Tick 18: Nhân vật giật ngược kiếm về sau -> Hắc Long trồi lên từ đáy vòi rồng!
+                    if (tick == 18) {
+                        player.swingMainHand();
+                        world.playSound(targetCenter, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.5f, 0.85f);
+                        Location dragonSpawn = targetCenter.clone().add(0, 0.5, 0);
+                        dragonSpawn.setDirection(player.getLocation().toVector().subtract(dragonSpawn.toVector()));
+                        blackDragonHead = world.spawn(dragonSpawn, ItemDisplay.class, disp -> {
+                            disp.setItemStack(new ItemStack(Material.DRAGON_HEAD));
+                            disp.setGlowing(true);
+                            disp.setGlowColorOverride(Color.BLACK);
+                            disp.setTransformation(new Transformation(
+                                    new Vector3f(0, 0, 0),
+                                    new AxisAngle4f(0, 0, 1, 0),
+                                    new Vector3f(3.2f, 3.2f, 3.2f),
+                                    new AxisAngle4f(0, 0, 0, 1)
+                            ));
+                        });
+                    }
+
+                    if (blackDragonHead != null && blackDragonHead.isValid()) {
+                        double rise = Math.min(5.0, (tick - 18) * 0.45);
+                        Location dLoc = targetCenter.clone().add(0, 0.5 + rise, 0);
+                        dLoc.setDirection(player.getLocation().toVector().subtract(dLoc.toVector()));
+                        blackDragonHead.teleport(dLoc);
+                        world.spawnParticle(Particle.SQUID_INK, dLoc, 10, 0.8, 0.8, 0.8, 0.05);
+                    }
+
+                    for (int h = 0; h < 6; h++) {
+                        double radius = 1.2 + h * 0.55;
+                        for (int k = 0; k < 4; k++) {
+                            double angle = (tick * 0.7) + (h * 0.6) + (k * Math.PI / 2);
+                            Location pLoc = targetCenter.clone().add(Math.cos(angle) * radius, h * 0.9, Math.sin(angle) * radius);
+                            if ((h + k) % 2 == 0) {
+                                world.spawnParticle(Particle.SQUID_INK, pLoc, 2, 0.15, 0.15, 0.15, 0.02);
+                            } else {
+                                world.spawnParticle(Particle.CLOUD, pLoc, 2, 0.15, 0.15, 0.15, 0.02);
+                            }
+                            world.spawnParticle(Particle.SPLASH, pLoc, 2, 0.2, 0.2, 0.2, 0.1);
+                        }
+                    }
+
+                    if (tick % 4 == 1 && dangNoXungKich.add(player.getUniqueId())) {
+                        try {
+                            for (Entity ent : world.getNearbyEntities(targetCenter, vortexRadius, 5.5, vortexRadius)) {
+                                if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                    // Giật ngược mục tiêu về phía người thi triển khi Hắc Long trồi lên
+                                    Vector pullTarget = (tick >= 18) ? player.getLocation().toVector() : targetCenter.toVector();
+                                    Vector pull = pullTarget.subtract(target.getLocation().toVector());
+                                    if (pull.lengthSquared() > 0.05) {
+                                        target.setVelocity(pull.normalize().multiply(0.85).setY(0.45));
+                                    }
+                                    target.damage(vortexDamage, player);
+                                }
+                            }
+                        } finally {
+                            dangNoXungKich.remove(player.getUniqueId());
+                        }
+                    }
+                }
+
+                tick++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    // 2. SÁCH: ĐOẠN LÃNG (Tụ thế Bạt Kiếm -> Thuấn Di Xuyên Tâm -> Treo Không Tra Kiếm nổ Tứ Tinh ✦)
+    private void castDoanLang(Player player, int level) {
+        player.sendActionBar(Component.text("🖤 ĐOẠN LÃNG — Bạt Kiếm Thuấn Trảm!", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+        World world = player.getWorld();
+
+        // HÀNH ĐỘNG 1 (Tick 0..7): Hạ thấp trọng tâm, ghìm chặt tại chỗ vào tư thế Bạt Kiếm (rút kiếm ngang mặt)
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 10, 5, true, false));
+        world.playSound(player.getLocation(), Sound.BLOCK_GRINDSTONE_USE, 1.2f, 1.4f);
+        world.playSound(player.getLocation(), Sound.ENTITY_WITHER_AMBIENT, 0.8f, 1.6f);
+
+        double waveTrueDmg = 8.0 + level * 3.5;
+        double wavePhysDmg = 6.0 + level * 2.5;
+        double crossTrueDmg = 10.0 + level * 4.5;
+
+        new BukkitRunnable() {
+            int tick = 0;
+            Location slashOrigin = null;
+            Location impactCenter = null;
+            Vector dashDir = null;
+            Vector rightVec = null;
+            Vector upVec = null;
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || player.isDead()) {
+                    cancel();
+                    return;
+                }
+
+                // Pha 1 (Tick 0..7): Tụ hắc khí + tia điện quanh người trong tư thế cúi thấp Bạt Kiếm
+                if (tick < 8) {
+                    Location pLoc = player.getLocation().add(0, 0.9, 0);
+                    world.spawnParticle(Particle.SQUID_INK, pLoc, 14, 0.45, 0.35, 0.45, 0.03);
+                    world.spawnParticle(Particle.SMOKE, pLoc, 8, 0.35, 0.25, 0.35, 0.02);
+                    world.spawnParticle(Particle.ELECTRIC_SPARK, pLoc, 4, 0.4, 0.3, 0.4, 0.05);
+                    tick++;
+                    return;
+                }
+
+                // Pha 2 (Tick 8): THUẤN DI XUYÊN TÂM — Vung kiếm, dịch chuyển tức thời xuyên qua mục tiêu!
+                if (tick == 8) {
+                    player.swingMainHand();
+                    slashOrigin = player.getLocation().clone();
+                    dashDir = player.getLocation().getDirection().normalize();
+                    rightVec = new Vector(-dashDir.getZ(), 0, dashDir.getX());
+                    if (rightVec.lengthSquared() < 0.01) rightVec = new Vector(1, 0, 0);
+                    else rightVec.normalize();
+                    upVec = rightVec.clone().crossProduct(dashDir).normalize();
+
+                    // Tính quãng đường thuấn di tối đa 12 block (dừng trước tường để không kẹt)
+                    double maxBlink = 12.0;
+                    RayTraceResult wallRay = world.rayTraceBlocks(player.getEyeLocation(), dashDir, maxBlink, FluidCollisionMode.NEVER, true);
+                    double safeDist = (wallRay != null && wallRay.getHitPosition() != null)
+                            ? Math.max(2.0, wallRay.getHitPosition().distance(player.getEyeLocation().toVector()) - 1.2)
+                            : maxBlink;
+
+                    // Tâm vụ nổ Tứ Tinh nằm ở giữa đường lướt (nơi chém xuyên qua kẻ địch)
+                    impactCenter = slashOrigin.clone().add(dashDir.clone().multiply(safeDist * 0.55)).add(0, 1.2, 0);
+
+                    // Điểm đáp sau cú thuấn di: vượt qua mục tiêu và nâng nhẹ lên không trung (+1.3 block)
+                    Location blinkDest = slashOrigin.clone().add(dashDir.clone().multiply(safeDist)).add(0, 1.3, 0);
+                    if (!blinkDest.getBlock().isPassable() || !blinkDest.clone().add(0, 1, 0).getBlock().isPassable()) {
+                        blinkDest = slashOrigin.clone().add(dashDir.clone().multiply(Math.max(1.5, safeDist - 1.5))).add(0, 1.3, 0);
+                    }
+                    blinkDest.setYaw(player.getLocation().getYaw());
+                    blinkDest.setPitch(player.getLocation().getPitch());
+
+                    // Vẽ Lưỡi Liềm Kiếm Khí Đen Tuyền trải dọc toàn bộ đường thuấn di & chém mọi kẻ địch trên đường
+                    Set<UUID> hitAlongLine = new HashSet<>();
+                    for (double d = 0.5; d <= safeDist; d += 0.45) {
+                        Location stepLoc = slashOrigin.clone().add(0, 1.1, 0).add(dashDir.clone().multiply(d));
+                        double arcWidth = Math.sin((d / safeDist) * Math.PI) * 2.8;
+                        for (double w = -arcWidth; w <= arcWidth; w += 0.45) {
+                            Location arcPt = stepLoc.clone().add(rightVec.clone().multiply(w));
+                            world.spawnParticle(Particle.SQUID_INK, arcPt, 3, 0.08, 0.15, 0.08, 0.02);
+                            world.spawnParticle(Particle.SMOKE, arcPt, 1, 0.05, 0.1, 0.05, 0.01);
+                        }
+                        if (((int) (d * 2)) % 3 == 0) {
+                            world.spawnParticle(Particle.SWEEP_ATTACK, stepLoc, 1, 0.3, 0.3, 0.3, 0);
+                        }
+
+                        if (dangNoXungKich.add(player.getUniqueId())) {
+                            try {
+                                for (Entity ent : world.getNearbyEntities(stepLoc, 2.8, 2.5, 2.8)) {
+                                    if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                        if (hitAlongLine.add(target.getUniqueId())) {
+                                            target.setHealth(Math.max(0.0, target.getHealth() - waveTrueDmg));
+                                            target.damage(wavePhysDmg, player);
+                                            target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0, true, false));
+                                        }
+                                    }
+                                }
+                            } finally {
+                                dangNoXungKich.remove(player.getUniqueId());
+                            }
+                        }
+                    }
+
+                    // Dịch chuyển tức thời nhân vật tới điểm treo không sau lưng mục tiêu!
+                    player.teleport(blinkDest);
+                    player.setVelocity(new Vector(0, 0.05, 0));
+                    player.setFallDistance(0f);
+                    world.playSound(slashOrigin, Sound.ENTITY_ENDERMAN_TELEPORT, 1.2f, 0.65f);
+                    world.playSound(blinkDest, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.5f, 0.5f);
+                    tick++;
+                    return;
+                }
+
+                // Pha 3 (Tick 9..14): TREO MÌNH GIỮA KHÔNG TRUNG (tư thế tra kiếm vào vỏ)
+                if (tick >= 9 && tick <= 14) {
+                    player.setVelocity(new Vector(0, 0.03, 0));
+                    player.setFallDistance(0f);
+                    if (tick == 11) {
+                        // Tiếng chốt kiếm vào vỏ giữa không trung
+                        world.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1.4f, 1.6f);
+                        world.spawnParticle(Particle.END_ROD, player.getLocation().add(0, 1.0, 0), 8, 0.25, 0.25, 0.25, 0.02);
+                    }
+                    tick++;
+                    return;
+                }
+
+                // Pha 4 (Tick 15): Kích nổ DẤU TRẢM KÍCH SAO 4 CÁNH (✦) + VÒNG SÓNG XUNG KÍCH hất tung mục tiêu!
+                player.swingMainHand();
+                Location burstLoc = (impactCenter != null) ? impactCenter : player.getLocation();
+                world.playSound(burstLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1.2f);
+                world.playSound(burstLoc, Sound.ITEM_TRIDENT_THUNDER, 1.2f, 1.5f);
+
+                for (double d = -3.6; d <= 3.6; d += 0.2) {
+                    Location hLoc = burstLoc.clone().add(rightVec.clone().multiply(d));
+                    Location vLoc = burstLoc.clone().add(upVec.clone().multiply(d));
+                    world.spawnParticle(Particle.END_ROD, hLoc, 2, 0.03, 0.03, 0.03, 0);
+                    world.spawnParticle(Particle.SQUID_INK, hLoc, 2, 0.08, 0.08, 0.08, 0.01);
+                    world.spawnParticle(Particle.END_ROD, vLoc, 2, 0.03, 0.03, 0.03, 0);
+                    world.spawnParticle(Particle.SQUID_INK, vLoc, 2, 0.08, 0.08, 0.08, 0.01);
+                }
+
+                for (int deg = 0; deg < 360; deg += 12) {
+                    double rad = Math.toRadians(deg);
+                    Location ringLoc = burstLoc.clone()
+                            .add(rightVec.clone().multiply(Math.cos(rad) * 2.6))
+                            .add(upVec.clone().multiply(Math.sin(rad) * 2.6));
+                    world.spawnParticle(Particle.SQUID_INK, ringLoc, 2, 0.05, 0.05, 0.05, 0.02);
+                    world.spawnParticle(Particle.CLOUD, ringLoc, 1, 0.04, 0.04, 0.04, 0.01);
+                }
+
+                if (dangNoXungKich.add(player.getUniqueId())) {
+                    try {
+                        for (Entity ent : world.getNearbyEntities(burstLoc, 5.2, 4.5, 5.2)) {
+                            if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                target.setHealth(Math.max(0.0, target.getHealth() - crossTrueDmg));
+                                target.damage(wavePhysDmg, player);
+                                target.setVelocity(dashDir.clone().multiply(0.75).setY(1.1));
+                            }
+                        }
+                    } finally {
+                        dangNoXungKich.remove(player.getUniqueId());
+                    }
+                }
+
+                cancel();
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    // 3. SÁCH: TUNG HOÀNH (Cắm kiếm mở trận 8 hướng -> Nhổ kiếm bộc hỏa -> Bật lùi nổ cột dung nham)
+    private void castTungHoanh(Player player, int level) {
+        player.sendActionBar(Component.text("🔥 TUNG HOÀNH — Bát Phương Liệt Diễm!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        World world = player.getWorld();
+        Location center = player.getLocation();
+
+        // Hành động 1: Cắm kiếm xuống đất, ghìm chặt vị trí
+        player.swingMainHand();
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 12, 5, true, false));
+        world.playSound(center, Sound.BLOCK_ANVIL_PLACE, 1.4f, 0.65f);
+        world.playSound(center, Sound.ENTITY_BLAZE_SHOOT, 1.3f, 0.8f);
+
+        List<ItemDisplay> ringSwords = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            double rad = Math.toRadians(i * 45.0);
+            Vector dir8 = new Vector(Math.cos(rad), 0, Math.sin(rad));
+            Location sLoc = center.clone().add(dir8.clone().multiply(2.8)).add(0, 0.5, 0);
+            sLoc.setDirection(dir8);
+
+            ItemDisplay sword = world.spawn(sLoc, ItemDisplay.class, d -> {
+                d.setItemStack(new ItemStack(Material.GOLDEN_SWORD));
+                d.setGlowing(true);
+                d.setGlowColorOverride(Color.YELLOW);
+                d.setTransformation(new Transformation(
+                        new Vector3f(0, 0, 0),
+                        new AxisAngle4f((float) Math.toRadians(90), 1, 0, 0),
+                        new Vector3f(2.2f, 2.2f, 2.2f),
+                        new AxisAngle4f(0, 0, 0, 1)
+                ));
+            });
+            ringSwords.add(sword);
+
+            for (double dist = 1.0; dist <= 8.0; dist += 0.4) {
+                Location rayLoc = center.clone().add(dir8.clone().multiply(dist)).add(0, 0.35, 0);
+                world.spawnParticle(Particle.END_ROD, rayLoc, 1, 0.04, 0.04, 0.04, 0);
+                world.spawnParticle(Particle.FLAME, rayLoc, 2, 0.08, 0.05, 0.08, 0.01);
+            }
+        }
+
+        double blastRadius = 7.5 + level * 1.2;
+        double blastDamage = 18.0 + level * 5.5;
+
+        new BukkitRunnable() {
+            int tick = 0;
+
+            @Override
+            public void run() {
+                if (!player.isOnline()) {
+                    ringSwords.forEach(Entity::remove);
+                    cancel();
+                    return;
+                }
+
+                if (tick < 10) {
+                    world.spawnParticle(Particle.FLAME, player.getLocation().add(0, 1.0, 0), 18, 0.6, 0.8, 0.6, 0.05);
+                    world.spawnParticle(Particle.LAVA, player.getLocation().add(0, 0.5, 0), 5, 0.5, 0.3, 0.5, 0.05);
+                    tick++;
+                    return;
+                }
+
+                // Hành động 2 (Tick 10): Nhổ kiếm từ dưới đất lên, bốc hỏa và bật nhảy lùi về sau!
+                ringSwords.forEach(Entity::remove);
+                player.swingMainHand();
+                Vector backstep = player.getLocation().getDirection().setY(0);
+                if (backstep.lengthSquared() < 0.01) backstep = new Vector(0, 0, -1);
+                else backstep.normalize().multiply(-1.05);
+                backstep.setY(0.45);
+                player.setVelocity(backstep);
+
+                world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.8f, 0.65f);
+                world.playSound(center, Sound.ENTITY_GHAST_SHOOT, 1.5f, 0.7f);
+
+                // Phun trào cột lửa dung nham cao 8 block từ tâm kiếm trận
+                for (double y = 0; y <= 8.0; y += 0.5) {
+                    double colRadius = 1.8 + (y * 0.25);
+                    world.spawnParticle(Particle.FLAME, center.clone().add(0, y, 0), 18, colRadius * 0.5, 0.2, colRadius * 0.5, 0.06);
+                    world.spawnParticle(Particle.LAVA, center.clone().add(0, y, 0), 8, colRadius * 0.4, 0.2, colRadius * 0.4, 0.08);
+                }
+                world.spawnParticle(Particle.EXPLOSION, center.clone().add(0, 1.2, 0), 8, 2.8, 1.0, 2.8, 0);
+
+                if (dangNoXungKich.add(player.getUniqueId())) {
+                    try {
+                        for (Entity ent : world.getNearbyEntities(center, blastRadius, 5.0, blastRadius)) {
+                            if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                target.damage(blastDamage, player);
+                                target.setFireTicks(80 + level * 20);
+                                Vector kb = target.getLocation().toVector().subtract(center.toVector());
+                                if (kb.lengthSquared() > 0.01) {
+                                    target.setVelocity(kb.normalize().multiply(1.4).setY(0.85));
+                                } else {
+                                    target.setVelocity(new Vector(0, 0.95, 0));
+                                }
+                            }
+                        }
+                    } finally {
+                        dangNoXungKich.remove(player.getUniqueId());
+                    }
+                }
+                cancel();
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    // 4. SÁCH CẤM KỴ: KIẾM CHI CỰC - TIÊU THIÊN (Cấm Kỵ - Lv 1)
+    private void castTieuThien(Player player) {
+        Bukkit.broadcast(Component.text("☀ [CẤM KỴ] " + player.getName() + " khai mở KIẾM CHI CỰC: TIÊU THIÊN!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        World world = player.getWorld();
+
+        RayTraceResult ray = world.rayTraceBlocks(player.getEyeLocation(), player.getLocation().getDirection(), 30.0, FluidCollisionMode.NEVER, true);
+        Location impactLoc = (ray != null && ray.getHitBlock() != null)
+                ? ray.getHitBlock().getLocation().add(0.5, 1.0, 0.5)
+                : player.getLocation().add(player.getLocation().getDirection().multiply(18.0));
+
+        player.swingMainHand();
+        player.setVelocity(new Vector(0, 1.35, 0));
+        player.setFallDistance(0f);
+        world.playSound(player.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 1.5f, 0.6f);
+
+        List<ItemDisplay> goldenSwords = new ArrayList<>();
+        new BukkitRunnable() {
+            int tick = 0;
+            ItemDisplay giantSword = null;
+
+            @Override
+            public void run() {
+                if (!player.isOnline() || player.isDead()) {
+                    goldenSwords.forEach(Entity::remove);
+                    if (giantSword != null) giantSword.remove();
+                    cancel();
+                    return;
+                }
+
+                if (tick >= 6 && tick <= 22) {
+                    player.setVelocity(new Vector(0, 0.04, 0));
+                    player.setFallDistance(0f);
+                    world.spawnParticle(Particle.FLAME, player.getLocation().add(0, 1.0, 0), 15, 0.5, 0.8, 0.5, 0.03);
+                }
+
+                if (tick == 6) {
+                    player.swingMainHand();
+                    Location pLoc = player.getLocation();
+                    Vector fwd = pLoc.getDirection().setY(0).normalize();
+                    if (fwd.lengthSquared() < 0.01) fwd = new Vector(0, 0, 1);
+                    Vector right = new Vector(-fwd.getZ(), 0, fwd.getX()).normalize();
+
+                    for (int side : new int[]{-1, 1}) {
+                        for (int idx = 1; idx <= 4; idx++) {
+                            Location sLoc = pLoc.clone()
+                                    .add(right.clone().multiply(side * (1.2 + idx * 0.65)))
+                                    .add(0, 1.2 + (idx % 2) * 0.5, 0);
+                            sLoc.setDirection(fwd);
+                            ItemDisplay d = world.spawn(sLoc, ItemDisplay.class, disp -> {
+                                disp.setItemStack(new ItemStack(Material.GOLDEN_SWORD));
+                                disp.setGlowing(true);
+                                disp.setGlowColorOverride(Color.ORANGE);
+                                disp.setTransformation(new Transformation(
+                                        new Vector3f(0, 0, 0),
+                                        new AxisAngle4f((float) Math.toRadians(-45), 0, 0, 1),
+                                        new Vector3f(2.2f, 2.2f, 2.2f),
+                                        new AxisAngle4f(0, 0, 0, 1)
+                                ));
+                            });
+                            goldenSwords.add(d);
+                        }
+                    }
+                    world.playSound(pLoc, Sound.ITEM_TRIDENT_THUNDER, 1.3f, 1.2f);
+                }
+
+                if (tick == 18) {
+                    player.swingMainHand();
+                    goldenSwords.forEach(Entity::remove);
+                    goldenSwords.clear();
+
+                    Location skySwordLoc = impactLoc.clone().add(0, 14.0, 0);
+                    giantSword = world.spawn(skySwordLoc, ItemDisplay.class, disp -> {
+                        disp.setItemStack(new ItemStack(Material.GOLDEN_SWORD));
+                        disp.setGlowing(true);
+                        disp.setGlowColorOverride(Color.ORANGE);
+                        disp.setTransformation(new Transformation(
+                                new Vector3f(0, 0, 0),
+                                new AxisAngle4f((float) Math.toRadians(135), 0, 0, 1),
+                                new Vector3f(5.5f, 5.5f, 5.5f),
+                                new AxisAngle4f(0, 0, 0, 1)
+                        ));
+                    });
+                    world.playSound(skySwordLoc, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.4f, 1.1f);
+                }
+
+                if (tick >= 19 && tick <= 24 && giantSword != null) {
+                    double progress = (tick - 18) / 6.0;
+                    Location currentPos = impactLoc.clone().add(0, 14.0 * (1.0 - progress), 0);
+                    giantSword.teleport(currentPos);
+                    world.spawnParticle(Particle.FLAME, currentPos, 25, 0.8, 1.2, 0.8, 0.05);
+                    world.spawnParticle(Particle.END_ROD, currentPos, 10, 0.5, 0.8, 0.5, 0.05);
+                }
+
+                if (tick >= 25) {
+                    player.swingMainHand();
+                    if (giantSword != null) giantSword.remove();
+                    world.playSound(impactLoc, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.55f);
+                    world.playSound(impactLoc, Sound.ITEM_MACE_SMASH_GROUND, 2.0f, 0.7f);
+                    world.spawnParticle(Particle.EXPLOSION, impactLoc.clone().add(0, 1.0, 0), 10, 3.5, 1.5, 3.5, 0);
+                    world.spawnParticle(Particle.FLAME, impactLoc.clone().add(0, 1.0, 0), 160, 5.5, 1.2, 5.5, 0.18);
+                    world.spawnParticle(Particle.LAVA, impactLoc.clone().add(0, 0.8, 0), 80, 4.5, 0.8, 4.5, 0.15);
+
+                    if (dangNoXungKich.add(player.getUniqueId())) {
+                        try {
+                            for (Entity ent : world.getNearbyEntities(impactLoc, 12.0, 6.0, 12.0)) {
+                                if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
+                                    double newHp = Math.max(0.0, target.getHealth() - 45.0);
+                                    target.setHealth(newHp);
+                                    target.damage(30.0, player);
+                                    target.setFireTicks(160);
+                                    target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 3, true, true));
+                                }
+                            }
+                        } finally {
+                            dangNoXungKich.remove(player.getUniqueId());
+                        }
+                    }
+                    cancel();
+                    return;
+                }
+
+                tick++;
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    // =========================================================================
+    // CÁC KỸ NĂNG KHÁC (BỘC PHÁ, SÁU NÒNG, HÚT MÁU)
+    // =========================================================================
     private void launchBocPhaJump(Player player, int level) {
         UUID uuid = player.getUniqueId();
         bocPhaAirborne.add(uuid);
         bocPhaExpire.put(uuid, System.currentTimeMillis() + 5_000L);
 
-        // Bật nhảy cao ~10-11 block
         Vector jump = player.getLocation().getDirection().setY(0);
         if (jump.lengthSquared() > 0.001) {
             jump.normalize().multiply(0.35);
@@ -297,7 +946,6 @@ public class CombatAndToolEnchantListener implements Listener {
         world.playSound(player.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.2f, 0.85f);
         world.spawnParticle(Particle.CLOUD, player.getLocation(), 25, 0.5, 0.2, 0.5, 0.12);
 
-        // Sau 7 ticks (lên gần đỉnh) -> khóa mục tiêu ưu tiên Player trong 25 block và lao xuống
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -320,7 +968,6 @@ public class CombatAndToolEnchantListener implements Listener {
                     player.setVelocity(dive);
                     player.setFallDistance(12.0f);
                 } else {
-                    // Không có mục tiêu: lao thẳng xuống theo hướng nhìn
                     Vector dive = player.getLocation().getDirection().normalize().multiply(2.1);
                     dive.setY(-1.65);
                     player.setVelocity(dive);
@@ -365,7 +1012,6 @@ public class CombatAndToolEnchantListener implements Listener {
 
     private void triggerBocPhaImpact(Player caster, LivingEntity primaryTarget, int level) {
         UUID uuid = caster.getUniqueId();
-        // Mở khóa trạng thái bay & reset fallDistance ngay lập tức để chống đệ quy
         bocPhaAirborne.remove(uuid);
         bocPhaExpire.remove(uuid);
         bocPhaTargetMap.remove(uuid);
@@ -391,7 +1037,6 @@ public class CombatAndToolEnchantListener implements Listener {
                 primaryTarget.setVelocity(new Vector(0, 0.65, 0));
             }
 
-            // Sóng xung kích diện rộng 4.5 block
             for (Entity nearby : world.getNearbyEntities(impactLoc, 4.5, 3.0, 4.5)) {
                 if (!(nearby instanceof LivingEntity target)) continue;
                 if (nearby.equals(caster) || (primaryTarget != null && nearby.equals(primaryTarget))) continue;
@@ -407,9 +1052,8 @@ public class CombatAndToolEnchantListener implements Listener {
             dangNoXungKich.remove(uuid);
         }
 
-        // Kiểm tra liên hoàn: 40% / 50% / 60% reset hồi chiêu & nhảy đập tiếp nếu mục tiêu còn sống
         int chains = bocPhaChainCount.getOrDefault(uuid, 1);
-        double resetChance = 0.30 + (level * 0.10); // Lv1: 40%, Lv2: 50%, Lv3: 60%
+        double resetChance = 0.30 + (level * 0.10);
         if (primaryTarget != null && primaryTarget.isValid() && !primaryTarget.isDead() && primaryTarget.getHealth() > 0
                 && chains < 5 && ThreadLocalRandom.current().nextDouble() < resetChance) {
             bocPhaCooldown.remove(uuid);
@@ -499,7 +1143,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     // =========================================================================
-    // 2. BẮN CUNG SÁT THỦ (GÁN SÁT THƯƠNG CHUẨN TỤ LỰC LÊN MŨI TÊN)
+    // 2. BẮN CUNG SÁT THỦ
     // =========================================================================
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBowShoot(EntityShootBowEvent event) {
@@ -535,7 +1179,6 @@ public class CombatAndToolEnchantListener implements Listener {
     // =========================================================================
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
-        // Xử lý mũi tên Sát Thủ gây sát thương chuẩn
         if (event.getDamager() instanceof AbstractArrow arrow && event.getEntity() instanceof LivingEntity target) {
             Double trueDmg = arrow.getPersistentDataContainer().get(satThuArrowKey, PersistentDataType.DOUBLE);
             if (trueDmg != null && trueDmg > 0) {
@@ -555,13 +1198,12 @@ public class CombatAndToolEnchantListener implements Listener {
         if (!(event.getEntity() instanceof LivingEntity victim)) return;
 
         UUID uuid = attacker.getUniqueId();
-        // Chặn đệ quy sát thương lan
         if (dangNoXungKich.contains(uuid)) return;
 
         ItemStack weapon = attacker.getInventory().getItemInMainHand();
         if (weapon.getType().isAir()) return;
 
-        // A. BỘC PHÁ (khi đánh trúng trực tiếp trong lúc đang lao xuống)
+        // A. BỘC PHÁ
         if (weapon.getType() == Material.MACE && bocPhaAirborne.contains(uuid)) {
             int bocPhaLv = getValidLevel(attacker, weapon, "boc_pha");
             if (bocPhaLv > 0) {
@@ -571,14 +1213,14 @@ public class CombatAndToolEnchantListener implements Listener {
             }
         }
 
-        // B. CHẤT LƯỢNG CAO (tăng 15% / 25% / 35% sát thương vũ khí)
+        // B. CHẤT LƯỢNG CAO
         int clcLv = getValidLevel(attacker, weapon, "chat_luong_cao");
         if (clcLv > 0) {
             double mult = 1.05 + (clcLv * 0.10);
             event.setDamage(event.getDamage() * mult);
         }
 
-        // C. BẠCH HỔ (gầm đẩy lùi + kiếm khí 360 độ)
+        // C. BẠCH HỔ
         int bachHoLv = getValidLevel(attacker, weapon, "bach_ho");
         if (bachHoLv > 0 && ThreadLocalRandom.current().nextDouble() < (0.25 + bachHoLv * 0.10)) {
             if (dangNoXungKich.add(uuid)) {
@@ -615,7 +1257,7 @@ public class CombatAndToolEnchantListener implements Listener {
             attacker.getWorld().spawnParticle(Particle.HEART, attacker.getLocation().add(0, 1.6, 0), 3, 0.3, 0.2, 0.3, 0);
         }
 
-        // E. CƯỠNG ÉP (ép đổi ô Hotbar + làm chậm mạnh)
+        // E. CƯỠNG ÉP
         int cuongEpLv = getValidLevel(attacker, weapon, "cuong_ep");
         if (cuongEpLv > 0 && victim instanceof Player targetPlayer
                 && ThreadLocalRandom.current().nextDouble() < (0.20 + cuongEpLv * 0.10)) {
@@ -629,7 +1271,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     // =========================================================================
-    // 4. HIẾN TẾ (BẤT TỬ 36 GIÂY & HỒI SINH) + GIÁP CHẤT LƯỢNG CAO
+    // 4. HIẾN TẾ + GIÁP CHẤT LƯỢNG CAO
     // =========================================================================
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerDefend(EntityDamageEvent event) {
@@ -637,21 +1279,18 @@ public class CombatAndToolEnchantListener implements Listener {
         UUID uuid = player.getUniqueId();
         long now = System.currentTimeMillis();
 
-        // Đang trong trạng thái Bất Tử 36s của Hiến Tế -> miễn nhiễm mọi sát thương
         Long immortalEnd = hienTeImmortalUntil.get(uuid);
         if (immortalEnd != null && now < immortalEnd) {
             event.setCancelled(true);
             return;
         }
 
-        // Giáp Chất Lượng Cao giảm 10% / 15% / 20% sát thương
         int armorClcLv = getHighestArmorLevel(player, "chat_luong_cao");
         if (armorClcLv > 0) {
             double reduction = 0.05 + (armorClcLv * 0.05);
             event.setDamage(event.getDamage() * (1.0 - reduction));
         }
 
-        // Kiểm tra đòn chí tử để kích hoạt Hiến Tế
         if (event.getFinalDamage() >= player.getHealth()) {
             int hienTeLv = getHighestEquippedLevel(player, "hien_te");
             if (hienTeLv > 0) {
@@ -687,7 +1326,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     // =========================================================================
-    // 5. CÔNG CỤ & ĐỘ BỀN: KHỐI HÓA (ĐÀO QUẶNG RA BLOCK), BẢO HÀNH, CHẤT LƯỢNG CAO
+    // 5. CÔNG CỤ & ĐỘ BỀN: KHỐI HÓA, BẢO HÀNH, CHẤT LƯỢNG CAO
     // =========================================================================
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
@@ -702,7 +1341,7 @@ public class CombatAndToolEnchantListener implements Listener {
         Material resultBlock = ORE_TO_BLOCK.get(block.getType());
         if (resultBlock == null) return;
 
-        double chance = Math.min(1.0, khoiHoaLv * 0.20); // Lv1: 20% -> Lv5: 100%
+        double chance = Math.min(1.0, khoiHoaLv * 0.20);
         if (ThreadLocalRandom.current().nextDouble() < chance) {
             event.setDropItems(false);
             block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(resultBlock, 1));
@@ -716,14 +1355,12 @@ public class CombatAndToolEnchantListener implements Listener {
         ItemStack item = event.getItem();
         if (item.getType().isAir() || !item.hasItemMeta()) return;
 
-        // Chất Lượng Cao: 30% tỉ lệ không mất độ bền
         int clcLv = getValidLevel(player, item, "chat_luong_cao");
         if (clcLv > 0 && ThreadLocalRandom.current().nextDouble() < 0.30) {
             event.setCancelled(true);
             return;
         }
 
-        // Bảo Hành: hồi 50% (Lv1) hoặc 100% (Lv2) độ bền khi xuống dưới 5%, trừ 1 cấp sách
         int baoHanhLv = getValidLevel(player, item, "bao_hanh");
         if (baoHanhLv > 0 && item.getItemMeta() instanceof Damageable damageable) {
             int maxDur = item.getType().getMaxDurability();
@@ -753,7 +1390,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     // =========================================================================
-    // TIỆN ÍCH ĐỌC / GHI PDC (KHỚP VỚI ENCHANTMANAGER: "id:level;id2:level2")
+    // TIỆN ÍCH ĐỌC / GHI PDC
     // =========================================================================
     public int getValidLevel(Player player, ItemStack item, String enchantId) {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) return 0;
@@ -776,11 +1413,10 @@ public class CombatAndToolEnchantListener implements Listener {
                 }
             }
         }
-
-        Integer fallback = pdc.get(new NamespacedKey(plugin, "enchant_" + targetId), PersistentDataType.INTEGER);
-        return fallback != null ? fallback : 0;
+        return 0;
     }
 
+    @SuppressWarnings("deprecation")
     private void setEnchantLevel(ItemStack item, String enchantId, int newLevel) {
         if (item == null || !item.hasItemMeta()) return;
         ItemMeta meta = item.getItemMeta();
@@ -807,7 +1443,20 @@ public class CombatAndToolEnchantListener implements Listener {
         for (Map.Entry<String, Integer> e : map.entrySet()) {
             entries.add(e.getKey() + ":" + e.getValue());
         }
-        pdc.set(customEnchantsKey, PersistentDataType.STRING, String.join(";", entries));
+        if (entries.isEmpty()) {
+            pdc.remove(customEnchantsKey);
+        } else {
+            pdc.set(customEnchantsKey, PersistentDataType.STRING, String.join(";", entries));
+        }
+
+        if (meta.hasLore() && meta.getLore() != null && key.equals("bao_hanh")) {
+            List<String> lore = new ArrayList<>(meta.getLore());
+            lore.removeIf(line -> line.contains("[EC]") && line.contains("Bảo Hành"));
+            if (newLevel > 0) {
+                lore.add("§7[EC] §dBảo Hành " + (newLevel == 1 ? "I" : String.valueOf(newLevel)));
+            }
+            meta.setLore(lore);
+        }
         item.setItemMeta(meta);
     }
 
