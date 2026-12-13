@@ -246,11 +246,15 @@ public class EnchantManager implements Listener {
     }
 
     public boolean isForbiddenEnchant(String id) {
+        if (id == null) return false;
         String lower = id.toLowerCase();
         return lower.equals("vu_dieu_nguyen_tu")
                 || lower.equals("van_kiem_trieu_lai")
                 || lower.equals("thich_nghi")
-                || lower.equals("mat_kiem_soat");
+                || lower.equals("mat_kiem_soat")
+                || lower.equals("sat_thu")
+                || lower.equals("hien_te")
+                || lower.equals("kiem_chi_cuc_tieu_thien");
     }
 
     public String getForbiddenKeyOnItem(ItemStack item) {
@@ -1292,7 +1296,7 @@ public class EnchantManager implements Listener {
         UUID deadUid = dead.getUniqueId();
 
         // 1. Nếu mục tiêu của Thức Thần (Ma Hư La Già) bị tiêu diệt -> Warden lập tức tan biến!
-        Iterator<Map.Entry<UUID, WardenGuardData>> wIt = wardenGuards.entrySet().iterator();
+        Iterator> wIt = wardenGuards.entrySet().iterator();
         while (wIt.hasNext()) {
             Map.Entry<UUID, WardenGuardData> entry = wIt.next();
             WardenGuardData data = entry.getValue();
@@ -3267,7 +3271,7 @@ public class EnchantManager implements Listener {
             Map<String, Integer> map = getItemEnchants(item);
             for (Map.Entry<String, Integer> e : map.entrySet()) {
                 String id = e.getKey();
-                if (id.equals("mat_kiem_soat") || id.equals("vu_dieu_nguyen_tu") || id.equals("van_kiem_trieu_lai") || id.equals("sinh_tu")) {
+                if (id.equals("mat_kiem_soat") || id.equals("vu_dieu_nguyen_tu") || id.equals("van_kiem_trieu_lai") || id.equals("sinh_tu") || id.equals("kiem_chi_cuc_tieu_thien")) {
                     continue;
                 }
                 CustomEnchant ce = getEnchant(id);
