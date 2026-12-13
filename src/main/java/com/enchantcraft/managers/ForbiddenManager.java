@@ -138,6 +138,10 @@ public class ForbiddenManager implements Listener {
         return false;
     }
 
+    public boolean releaseOwner(String enchantId) {
+        return release(enchantId);
+    }
+
     public boolean unclaim(String enchantId) {
         return release(enchantId);
     }
@@ -340,6 +344,18 @@ public class ForbiddenManager implements Listener {
     // =========================================================================
     // LƯU & TẢI DỮ LIỆU CHỦ SỞ HỮU CẤM KỴ
     // =========================================================================
+
+    public void load() {
+        loadData();
+    }
+
+    public void reload() {
+        loadData();
+    }
+
+    public void save() {
+        saveData();
+    }
 
     public void loadData() {
         claimedForbidden.clear();
