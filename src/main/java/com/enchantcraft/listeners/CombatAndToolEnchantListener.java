@@ -934,13 +934,18 @@ public class CombatAndToolEnchantListener implements Listener {
         bocPhaAirborne.add(uuid);
         bocPhaExpire.put(uuid, System.currentTimeMillis() + 5_000L);
 
+        // Cấp 1: 10 block | Cấp 2: 15 block | Cấp 3+: 20 block
+        double targetHeight = (level <= 1) ? 10.0 : (level == 2 ? 15.0 : 20.0);
+        double vy = (level <= 1) ? 1.28 : (level == 2 ? 1.65 : 2.02);
+        long diveDelayTicks = (level <= 1) ? 14L : (level == 2 ? 18L : 22L);
         Vector jump = player.getLocation().getDirection().setY(0);
         if (jump.lengthSquared() > 0.001) {
             jump.normalize().multiply(0.35);
         }
-        jump.setY(1.38);
+        jump.setY(vy);
         player.setVelocity(jump);
         player.setFallDistance(0f);
+        player.sendActionBar(Component.text("⚡ [Bộc Phá Lv." + level + "] BẬT CAO " + (int) targetHeight + " BLOCK!", NamedTextColor.GOLD, TextDecoration.BOLD));
 
         World world = player.getWorld();
         world.playSound(player.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.2f, 0.85f);
@@ -975,7 +980,7 @@ public class CombatAndToolEnchantListener implements Listener {
                 }
                 world.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 1.0f, 1.3f);
             }
-        }.runTaskLater(plugin, 7L);
+        }.runTaskLater(plugin, diveDelayTicks);
     }
 
     private LivingEntity findBestBocPhaTarget(Player caster, double radius) {
