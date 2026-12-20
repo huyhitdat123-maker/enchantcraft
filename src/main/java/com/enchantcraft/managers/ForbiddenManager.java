@@ -370,7 +370,7 @@ public class ForbiddenManager implements Listener {
         String forbiddenId = plugin.getEnchantManager().getForbiddenKeyOnItem(stack);
         if (forbiddenId == null) return;
 
-        if (!canHoldForbidden(player, forbiddenId)) {
+        if (!player.isOp() && !player.hasPermission("enchantcraft.admin") && !canHoldForbidden(player, forbiddenId)) {
             event.setCancelled(true);
             player.sendActionBar(Component.text("✖ Bạn không thể nhặt vật phẩm chứa Cấm Kỵ này!", NamedTextColor.RED));
             return;
@@ -390,7 +390,7 @@ public class ForbiddenManager implements Listener {
         String forbiddenId = plugin.getEnchantManager().getForbiddenKeyOnItem(clicked);
         if (forbiddenId == null) return;
 
-        if (!canHoldForbidden(player, forbiddenId)) {
+        if (!player.isOp() && !player.hasPermission("enchantcraft.admin") && !canHoldForbidden(player, forbiddenId)) {
             event.setCancelled(true);
             player.sendMessage("§4§l[Cấm Kỵ] §cBạn không đủ tư cách hoặc đã sở hữu một tuyệt học Cấm Kỵ khác!");
             return;
