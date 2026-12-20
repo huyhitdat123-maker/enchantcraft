@@ -29,3 +29,15 @@ forbidden:
     claimed: false
     owner-uuid: ""
     title: "&5&l[Kẻ Mất Kiểm Soát]"
+  sat_thu:
+    claimed: false
+    owner-uuid: ""
+    title: "&8&l[Sát Thủ Tuyệt Mệnh]"
+  hien_te:
+    claimed: false
+    owner-uuid: ""
+    title: "&4&l[Hiến Tế Sinh Mệnh]"
+  kiem_chi_cuc_tieu_thien:
+    claimed: false
+    owner-uuid: ""
+    title: "&6&l[Kiếm Chi Cực: Tiêu Thiên]"
