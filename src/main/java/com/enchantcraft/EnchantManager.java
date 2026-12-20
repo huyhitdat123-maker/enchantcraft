@@ -4210,10 +4210,14 @@ public class EnchantManager implements Listener {
 
     public boolean isSkillEnchant(CustomEnchant ce) {
         if (ce == null) return false;
-        String t = ce.getTriggerType();
+        String t = ce.getTrigger();
         if (t == null) return false;
         String up = t.toUpperCase(java.util.Locale.ROOT);
-        return up.equals("INTERACT") || up.equals("SHIFT_RIGHT_CLICK") || up.equals("RIGHT_CLICK") || isForbiddenEnchant(ce.getId());
+        return ce.isActiveSkill()
+                || up.equals("INTERACT")
+                || up.equals("SHIFT_RIGHT_CLICK")
+                || up.equals("RIGHT_CLICK")
+                || isForbiddenEnchant(ce.getId());
     }
 
     private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
