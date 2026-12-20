@@ -75,21 +75,32 @@ public class ForbiddenManager implements Listener {
     // =========================================================================
 
     public boolean isForbidden(String enchantId) {
-        return enchantId != null && FORBIDDEN_IDS.contains(enchantId.toLowerCase());
+        return enchantId != null && FORBIDDEN_IDS.contains(enchantId.toLowerCase(Locale.ROOT));
     }
 
     public Set<String> getAllForbiddenIds() {
         return Collections.unmodifiableSet(FORBIDDEN_IDS);
     }
 
+    public Map<String, UUID> getAllOwners() {
+        return Collections.unmodifiableMap(claimedForbidden);
+    }
+
     public boolean isAlreadyClaimed(String enchantId) {
         if (enchantId == null) return false;
-        return claimedForbidden.containsKey(enchantId.toLowerCase());
+        return claimedForbidden.containsKey(enchantId.toLowerCase(Locale.ROOT));
     }
 
     public UUID getOwner(String enchantId) {
         if (enchantId == null) return null;
-        return claimedForbidden.get(enchantId.toLowerCase());
+        return claimedForbidden.get(enchantId.toLowerCase(Locale.ROOT));
+    }
+
+    public String getOwnerDisplayName(String enchantId) {
+        UUID owner = getOwner(enchantId);
+        if (owner == null) return null;
+        String name = Bukkit.getOfflinePlayer(owner).getName();
+        return (name != null && !name.isEmpty()) ? name : "Đã có chủ";
     }
 
     public String getPlayerForbidden(UUID playerUuid) {
@@ -104,7 +115,7 @@ public class ForbiddenManager implements Listener {
 
     public boolean canHoldForbidden(Player player, String enchantId) {
         if (player == null || enchantId == null) return false;
-        String key = enchantId.toLowerCase();
+        String key = enchantId.toLowerCase(Locale.ROOT);
         if (!FORBIDDEN_IDS.contains(key)) return true;
 
         UUID currentOwner = claimedForbidden.get(key);
@@ -118,7 +129,7 @@ public class ForbiddenManager implements Listener {
 
     public void claimForbidden(Player player, String enchantId) {
         if (player == null || enchantId == null) return;
-        String key = enchantId.toLowerCase();
+        String key = enchantId.toLowerCase(Locale.ROOT);
         if (!FORBIDDEN_IDS.contains(key)) return;
 
         claimedForbidden.put(key, player.getUniqueId());
@@ -131,7 +142,7 @@ public class ForbiddenManager implements Listener {
 
     public void releaseForbidden(Player player, String enchantId) {
         if (enchantId == null) return;
-        String key = enchantId.toLowerCase();
+        String key = enchantId.toLowerCase(Locale.ROOT);
         UUID owner = claimedForbidden.get(key);
         if (owner == null || player == null || owner.equals(player.getUniqueId()) || player.isOp()) {
             if (claimedForbidden.remove(key) != null) {
@@ -142,7 +153,7 @@ public class ForbiddenManager implements Listener {
 
     public void releaseForbidden(UUID playerUuid, String enchantId) {
         if (enchantId == null) return;
-        String key = enchantId.toLowerCase();
+        String key = enchantId.toLowerCase(Locale.ROOT);
         UUID owner = claimedForbidden.get(key);
         if (owner == null || playerUuid == null || owner.equals(playerUuid)) {
             if (claimedForbidden.remove(key) != null) {
@@ -153,7 +164,7 @@ public class ForbiddenManager implements Listener {
 
     public boolean release(String enchantId) {
         if (enchantId == null) return false;
-        if (claimedForbidden.remove(enchantId.toLowerCase()) != null) {
+        if (claimedForbidden.remove(enchantId.toLowerCase(Locale.ROOT)) != null) {
             saveData();
             return true;
         }
@@ -207,12 +218,13 @@ public class ForbiddenManager implements Listener {
     public void tickForbiddenStates() {
         long now = System.currentTimeMillis();
 
+        // v2.0.0: Giảm thời gian reset từ 15s -> 12s để có cửa sổ khắc chế rõ ràng hơn
         adaptationStates.entrySet().removeIf(entry -> {
-            if (now - entry.getValue().lastDamageMillis >= 15_000L) {
+            if (now - entry.getValue().lastDamageMillis >= 12_000L) {
                 Player p = Bukkit.getPlayer(entry.getKey());
                 if (p != null && p.isOnline()) {
                     p.playSound(p.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 0.8f, 1.3f);
-                    p.sendActionBar(Component.text("☸ [Thích Nghi] Đã đặt lại toàn bộ tầng thích nghi sau 15s!", NamedTextColor.GRAY));
+                    p.sendActionBar(Component.text("☸ [Thích Nghi] Đã đặt lại tầng thích nghi sau 12s!", NamedTextColor.GRAY));
                 }
                 return true;
             }
@@ -221,7 +233,7 @@ public class ForbiddenManager implements Listener {
     }
 
     // =========================================================================
-    // KỸ NĂNG CẤM KỴ: MẤT KIỂM SOÁT (OUT OF CONTROL)
+    // KỸ NĂNG CẤM KỴ: MẤT KIỂM SOÁT (OUT OF CONTROL) — v2.0.0 CÂN BẰNG
     // =========================================================================
 
     public void triggerOutOfControl(Player player) {
@@ -234,21 +246,23 @@ public class ForbiddenManager implements Listener {
         rampagingPlayers.add(uuid);
         Location loc = player.getLocation();
         loc.getWorld().playSound(loc, Sound.ENTITY_WITHER_SPAWN, 1.3f, 0.7f);
-        loc.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, loc.add(0, 1, 0), 45, 0.8, 1.0, 0.8, 0.08);
+        loc.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, loc.clone().add(0, 1, 0), 45, 0.8, 1.0, 0.8, 0.08);
 
         Bukkit.broadcast(Component.text("☠ [Cấm Kỵ] ", NamedTextColor.DARK_RED, TextDecoration.BOLD)
                 .append(Component.text(player.getName(), NamedTextColor.RED, TextDecoration.BOLD))
                 .append(Component.text(" đã rơi vào trạng thái MẤT KIỂM SOÁT!", NamedTextColor.DARK_RED)));
 
-        player.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 200, 3));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 2));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 200, 2));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 200, 2));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 200, 3));
+        // v2.0.0: Đúng 8s (160 ticks), giảm Strength IV -> III, giảm phản phệ 4s -> 3s
+        player.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 160, 2));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 160, 2));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 160, 2));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 160, 2));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 160, 3));
 
+        // Tăng tầm quét mục tiêu 16 -> 24 block
         LivingEntity nearest = null;
         double bestDist = Double.MAX_VALUE;
-        for (Entity e : player.getNearbyEntities(16.0, 8.0, 16.0)) {
+        for (Entity e : player.getNearbyEntities(24.0, 10.0, 24.0)) {
             if (e instanceof LivingEntity le && le != player && !(le instanceof ArmorStand) && !le.isDead()) {
                 double d = le.getLocation().distanceSquared(player.getLocation());
                 if (d < bestDist) {
@@ -264,12 +278,12 @@ public class ForbiddenManager implements Listener {
             public void run() {
                 rampagingPlayers.remove(uuid);
                 if (player.isOnline() && !player.isDead()) {
-                    player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1));
-                    player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 80, 1));
-                    player.sendActionBar(Component.text("☠ [Mất Kiểm Soát] Hết trạng thái cuồng bạo, cơ thể phản phệ!", NamedTextColor.RED));
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 1));
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 60, 1));
+                    player.sendActionBar(Component.text("☠ [Mất Kiểm Soát] Hết trạng thái cuồng bạo, phản phệ 3s!", NamedTextColor.RED));
                 }
             }
-        }.runTaskLater(plugin, 200L);
+        }.runTaskLater(plugin, 160L);
     }
 
     // =========================================================================
@@ -285,24 +299,40 @@ public class ForbiddenManager implements Listener {
                 || em.getEnchantLevel(player.getInventory().getItemInMainHand(), "thich_nghi") > 0;
         if (!hasThichNghi || !canHoldForbidden(player, "thich_nghi")) return;
 
+        boolean isPvp = isPlayerAttack(event);
         String sourceKey = resolveDamageSourceKey(event);
         AdaptationState state = adaptationStates.computeIfAbsent(player.getUniqueId(), k -> new AdaptationState());
         state.lastDamageMillis = System.currentTimeMillis();
 
+        // v2.0.0: Tách trần kháng PvP 70% (17.5%/tầng) và PvE 80% (20%/tầng)
+        double perStack = isPvp ? 0.175 : 0.20;
+        double cap = isPvp ? 0.70 : 0.80;
+
         int currentStacks = state.stacksBySource.getOrDefault(sourceKey, 0);
         if (currentStacks > 0) {
-            double reduction = Math.min(0.80, currentStacks * 0.20);
+            double reduction = Math.min(cap, currentStacks * perStack);
             event.setDamage(event.getDamage() * (1.0 - reduction));
         }
 
         int nextStacks = Math.min(4, currentStacks + 1);
         state.stacksBySource.put(sourceKey, nextStacks);
 
-        player.getWorld().spawnParticle(Particle.WAX_ON, player.getLocation().add(0, 2.3, 0), 10, 0.35, 0.1, 0.35, 0);
+        player.getWorld().spawnParticle(Particle.WAX_ON, player.getLocation().add(0, 2.3, 0), 8, 0.35, 0.1, 0.35, 0);
         if (nextStacks > currentStacks) {
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
         }
-        player.sendActionBar(Component.text("☸ [Thích Nghi] Kháng " + sourceKey + ": " + (nextStacks * 20) + "%", NamedTextColor.GOLD, TextDecoration.BOLD));
+        int pct = (int) Math.round(Math.min(cap, nextStacks * perStack) * 100.0);
+        player.sendActionBar(Component.text("☸ [Thích Nghi] Kháng " + sourceKey + (isPvp ? " (PvP)" : "") + ": " + pct + "%",
+                NamedTextColor.GOLD, TextDecoration.BOLD));
+    }
+
+    private boolean isPlayerAttack(EntityDamageEvent event) {
+        if (event instanceof EntityDamageByEntityEvent byEntity) {
+            Entity damager = byEntity.getDamager();
+            if (damager instanceof Player) return true;
+            if (damager instanceof Projectile proj && proj.getShooter() instanceof Player) return true;
+        }
+        return false;
     }
 
     private String resolveDamageSourceKey(EntityDamageEvent event) {
@@ -327,7 +357,9 @@ public class ForbiddenManager implements Listener {
         if (em.getEnchantLevel(hand, "sat_thu") > 0 && canHoldForbidden(killer, "sat_thu")) {
             killer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 2));
             killer.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 80, 2));
-            killer.sendActionBar(Component.text("🗡 [Sát Thủ] Huyết sát bộc phát!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
+            // v2.0.0: Thêm tàng hình 3s thoát giao tranh đúng chất Sát Thủ
+            killer.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 60, 0));
+            killer.sendActionBar(Component.text("🗡 [Sát Thủ] Huyết sát bộc phát (+Ẩn thân 3s)!", NamedTextColor.DARK_RED, TextDecoration.BOLD));
         }
     }
 
@@ -397,7 +429,7 @@ public class ForbiddenManager implements Listener {
             String rawUuid = sec.getString(key);
             if (rawUuid == null || rawUuid.isEmpty()) continue;
             try {
-                claimedForbidden.put(key.toLowerCase(), UUID.fromString(rawUuid));
+                claimedForbidden.put(key.toLowerCase(Locale.ROOT), UUID.fromString(rawUuid));
             } catch (IllegalArgumentException ignored) {
             }
         }
