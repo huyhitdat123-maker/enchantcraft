@@ -1,4 +1,4 @@
-name: Build EnchantCraft 1.2.0
+name: Build EnchantCraft 2.0.0
 
 on:
   push:
@@ -25,8 +25,8 @@ jobs:
       - name: Biên dịch và đóng gói JAR
         run: mvn -B clean package --file pom.xml
 
-      - name: Xuất file EnchantCraft-1.2.0.jar
+      - name: Xuất file EnchantCraft-2.0.0.jar
         uses: actions/upload-artifact@v4
         with:
-          name: EnchantCraft-1.2.0
-          path: target/EnchantCraft-1.2.0.jar
+          name: EnchantCraft-2.0.0
+          path: target/EnchantCraft-2.0.0.jar
