@@ -21,7 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.util.*;
 
 public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
@@ -42,7 +41,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         this.enchantManager = new EnchantManager(this);
         this.centralGuiManager = new CentralGuiManager(this);
 
-        // 2. Khởi tạo hệ thống 11 sách mới/chỉnh sửa & Cấm Kỵ mới
+        // 2. Khởi tạo listener chiến đấu & công cụ
         this.combatAndToolListener = new CombatAndToolEnchantListener(this, forbiddenManager);
 
         // 3. Đăng ký Event Listeners
@@ -55,10 +54,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         getServer().getPluginManager().registerEvents(forbiddenManager, this);
         getServer().getPluginManager().registerEvents(combatAndToolListener, this);
 
-        // 4. Đăng ký lệnh /ce, /ec, /phanra
+        // 4. Đăng ký lệnh /ce, /ec, /phanra, /setecmokhoa
         registerCommand("ce");
         registerCommand("ec");
         registerCommand("phanra");
+        registerCommand("setecmokhoa");
 
         // 5. Vòng lặp bị động mỗi 1 giây (20 ticks)
         Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -67,15 +67,18 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             }
         }, 20L, 20L);
 
-        getLogger().info("EnchantCraft da bat thanh cong (Paper 1.21.11 - Java 21)!");
+        getLogger().info("EnchantCraft v" + getPluginMeta().getVersion() + " da bat thanh cong (Paper 1.21.11 - Java 21)!");
     }
 
     @Override
     public void onDisable() {
+        if (centralGuiManager != null) {
+            centralGuiManager.clearComboUnlocks();
+        }
         if (forbiddenManager != null) {
             forbiddenManager.save();
         }
-        getLogger().info("EnchantCraft da tat.");
+        getLogger().info("EnchantCraft v" + getPluginMeta().getVersion() + " da tat.");
     }
 
     private void registerCommand(String name) {
@@ -94,7 +97,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     }
 
     /**
-     * Tự động đồng bộ 11 sách mới/chỉnh sửa vào enchants.yml và random_tiers (không ghi đè sách cũ)
+     * Tự động đồng bộ các sách còn thiếu (11 sách cũ + 12 sách mới v2.0.0) vào enchants.yml
+     * mà không ghi đè dữ liệu sách người dùng đã tùy chỉnh.
      */
     public void syncMissingEnchants() {
         File file = new File(getDataFolder(), "enchants.yml");
@@ -102,33 +106,83 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
         boolean changed = false;
 
-        changed |= addEnchantIfMissing(cfg, "boc_pha", "&6&lBộc Phá", "vo_song", "MACE", "RIGHT_CLICK", 1.0, 10, 3, true, false,
-                List.of("&7Chuột phải bật nhảy 10 block, khóa mục tiêu", "&7và lao xuống đập liên hoàn (40-60% hồi ngay)."));
-        changed |= addEnchantIfMissing(cfg, "sat_thu", "&8&lSát Thủ", "cam_ky", "BOW", "BOW_SHOOT", 1.0, 0, 1, true, true,
-                List.of("&7Giữ chuột phải kéo cung tụ sát khí,", "&7gây sát thương chuẩn tối đa 2048."));
-        changed |= addEnchantIfMissing(cfg, "hien_te", "&4&lHiến Tế", "cam_ky", "ALL", "DEFEND", 1.0, 120, 1, false, true,
-                List.of("&7Bất tử 36 giây khi nhận đòn chí tử,", "&7hạ gục kẻ địch trong 36s để hồi sinh."));
-        changed |= addEnchantIfMissing(cfg, "bach_ho", "&f&lBạch Hổ", "truyen_thuyet", "SWORD", "ATTACK", 0.35, 0, 3, false, false,
-                List.of("&7Tăng tốc chạy, đánh thường gầm đẩy lùi", "&7và phóng kiếm khí 360 độ."));
-        changed |= addEnchantIfMissing(cfg, "sau_nong", "&e&lSáu Nòng", "huyen_thoai", "BOW", "RIGHT_CLICK", 1.0, 22, 3, true, false,
-                List.of("&7Chuột phải xả liên thanh 80 mũi tên", "&7tốc độ cao (hồi chiêu 22 giây)."));
-        changed |= addEnchantIfMissing(cfg, "chat_luong_cao", "&b&lChất Lượng Cao", "huyen_thoai", "ALL", "PASSIVE", 1.0, 0, 3, false, false,
-                List.of("&7Tăng 15-35% chỉ số trang bị", "&7và giảm 30% hao hụt độ bền."));
-        changed |= addEnchantIfMissing(cfg, "hut_mau", "&c&lHút Máu", "su_thi", "SWORD", "ATTACK", 0.40, 10, 3, true, false,
-                List.of("&7Đánh thường hồi máu, chuột phải", "&7lao tới mục tiêu để hút máu."));
-        changed |= addEnchantIfMissing(cfg, "cuong_ep", "&5&lCưỡng Ép", "su_thi", "SWORD", "ATTACK", 0.30, 0, 3, false, false,
-                List.of("&7Đánh trúng ép địch đổi ô Hotbar", "&7và gây làm chậm cực mạnh."));
-        changed |= addEnchantIfMissing(cfg, "khoi_hoa", "&a&lKhối Hóa", "su_thi", "PICKAXE", "MINE", 0.20, 0, 5, false, false,
-                List.of("&7Đào quặng rơi thẳng ra Block nguyên liệu."));
-        changed |= addEnchantIfMissing(cfg, "bao_hanh", "&9&lBảo Hành", "hiem", "ALL", "PASSIVE", 1.0, 0, 2, false, false,
-                List.of("&7Tự hồi 50-100% độ bền khi dưới 5%", "&7và tiêu hao 1 cấp sách."));
-        changed |= addEnchantIfMissing(cfg, "chuc_phuc", "&d&lChúc Phúc", "thuong", "ARMOR", "PASSIVE", 1.0, 0, 5, false, false,
-                List.of("&7Hồi phục sinh lực thụ động theo thời gian."));
+        // Nhóm 11 sách cũ từng đồng bộ (dùng String description đúng chuẩn enchants.yml)
+        changed |= addEnchantIfMissing(cfg, "boc_pha", "Bộc Phá", "vo_song", "MACE", "INTERACT", 1.0, 10, 3, true, false,
+                "[Kỹ năng] Bật nhảy 15 block, ưu tiên khóa người chơi trong 30 block, lao xuống đập liên hoàn x2→x5 (35%+12%/cấp)",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "sat_thu", "Sát Thủ", "cam_ky", "BOW", "SHOOT", 1.0, 0, 1, true, true,
+                "[Cấm Kỵ] Giữ chuột phải kéo cung tụ sát khí gây sát thương chuẩn cực đại; hạ gục nhận Tốc Độ + Hồi Phục + Tàng Hình 3s",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "hien_te", "Hiến Tế", "cam_ky", "ALL", "DEFEND", 1.0, 120, 1, false, true,
+                "[Cấm Kỵ] Bất tử 36 giây khi nhận đòn chí tử, hạ gục kẻ địch trong 36s để hồi sinh",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "bach_ho", "Bạch Hổ", "truyen_thuyet", "SWORD", "ATTACK", 0.35, 0, 3, false, false,
+                "Tăng tốc lướt +15%, sóng kiếm tầm 14 bước kèm phá giáp 3+cấp và đẩy lùi",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "sau_nong", "Sáu Nòng", "huyen_thoai", "BOW", "INTERACT", 1.0, 22, 3, true, false,
+                "[Kỹ năng] Chuột phải xả liên thanh 80 mũi tên tốc độ cao (hồi chiêu 22 giây)",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "chat_luong_cao", "Chất Lượng Cao", "huyen_thoai", "ALL", "PASSIVE", 1.0, 0, 3, false, false,
+                "Tăng 15–35% chỉ số trang bị và giảm 30% hao hụt độ bền",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "hut_mau", "Hút Máu", "su_thi", "SWORD", "ATTACK", 0.40, 10, 3, true, false,
+                "[Kỹ năng] Đánh thường hồi máu; chuột phải lao tới mục tiêu để hút máu",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "cuong_ep", "Cưỡng Ép", "su_thi", "SWORD", "ATTACK", 0.30, 0, 3, false, false,
+                "Đánh trúng ép địch đổi ô Hotbar và gây làm chậm cực mạnh",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "khoi_hoa", "Khối Hóa", "su_thi", "PICKAXE", "MINE", 0.06, 0, 5, false, false,
+                "Đào quặng thường (Than/Sắt/Đồng/Lapis/Redstone) có 6%+3%×cấp tỉ lệ rơi thẳng Block",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "bao_hanh", "Bảo Hành", "hiem", "ALL", "PASSIVE", 1.0, 0, 2, false, false,
+                "Tự hồi 50–100% độ bền khi trang bị xuống dưới 5% và tiêu hao 1 cấp sách",
+                Collections.emptyList());
+        changed |= addEnchantIfMissing(cfg, "chuc_phuc", "Chúc Phúc", "thuong", "ARMOR", "PASSIVE", 1.0, 0, 5, false, false,
+                "Hồi phục sinh lực thụ động theo thời gian (tăng lượng hồi theo cấp)",
+                Collections.emptyList());
+
+        // Nhóm 12 sách mới v2.0.0
+        changed |= addEnchantIfMissing(cfg, "chiet_xuat_sinh_luc", "Lò Nung Linh Hồn", "hiem", "TOOL", "PASSIVE", 1.0, 10, 3, false, false,
+                "[Mới v2.0] Khi công cụ tụt dưới 5% độ bền, tự đốt 3 cấp XP để hồi ngay 50% độ bền (cần đủ 3 cấp XP)",
+                List.of("SOUL_FORGE"));
+        changed |= addEnchantIfMissing(cfg, "cong_huong_am_thanh", "Cộng Hưởng Âm Thanh", "su_thi", "ALL", "INTERACT", 1.0, 20, 3, true, false,
+                "[Mới v2.0] Tạo cầu cộng hưởng 5s: địch trong 6 block vung vũ khí/bắn cung/ăn táo vàng sẽ nổ sóng âm & câm lặng kỹ năng 2s",
+                List.of("SONIC_RESONANCE"));
+        changed |= addEnchantIfMissing(cfg, "ban_co_sinh_co", "Bẫy Đầm Lầy", "su_thi", "BOOTS", "SNEAK_INTERACT", 1.0, 18, 3, true, false,
+                "[Mới v2.0] Biến vùng 5x5 dưới chân địch thành bùn lầy ảo 5s (cấm nhảy, hoàn khối gốc 100%); bạn lướt tăng Tốc Độ II",
+                List.of("SWAMP_TRAP"));
+        changed |= addEnchantIfMissing(cfg, "ke_mang_guong", "Kẻ Mang Gương", "huyen_thoai", "CHESTPLATE", "SNEAK", 1.0, 25, 3, true, false,
+                "[Mới v2.0] Bấm Shift tạo phân thân ảo 4s và tàng hình lùi 3 block; địch chém trúng phân thân vỡ kính, Mù 2s + Phát sáng 5s",
+                List.of("MIRROR_CLONE"));
+        changed |= addEnchantIfMissing(cfg, "bom_no_mau", "Bom Nợ Máu", "huyen_thoai", "WEAPON", "ATTACK", 1.0, 22, 3, false, false,
+                "[Mới v2.0] Chém gắn ấn nợ 5s dồn sát thương lại; hết 5s hoặc địch chạy quá 18 block nổ dồn +15% lãi suất (trần PvP)",
+                List.of("BLOOD_DEBT"));
+        changed |= addEnchantIfMissing(cfg, "tho_sao_bang", "Dây Xích Sao Băng", "huyen_thoai", "BOW", "ATTACK", 1.0, 20, 3, false, false,
+                "[Mới v2.0] Bắn trúng 2 mục tiêu trong 6s nối xích ánh sáng 7s: không tách quá 6 block & lan 35% sát thương giữa 2 bên",
+                List.of("METEOR_CHAIN"));
+        changed |= addEnchantIfMissing(cfg, "dao_lon_trong_luc", "Đảo Lộn Trọng Lực", "truyen_thuyet", "WEAPON_BOW", "ATTACK", 1.0, 18, 3, false, false,
+                "[Mới v2.0] Gắn ấn 3s: hất bổng địch lơ lửng 1.5s rồi kéo sầm xuống đất gây sát thương rơi & khóa Khiên 3s",
+                List.of("GRAVITY_FLIP"));
+        changed |= addEnchantIfMissing(cfg, "hoa_da_trung_phat", "Ánh Mắt Medusa", "vo_song", "HELMET", "SNEAK_INTERACT", 1.0, 30, 3, true, false,
+                "[Mới v2.0] Bật 4s: kẻ nhìn thẳng mặt bị hóa đá (-80% tốc đánh, -35% dmg vật lý nhưng x2.5 dmg nếu đập bằng Cúp)",
+                List.of("MEDUSA_GAZE"));
+        changed |= addEnchantIfMissing(cfg, "vung_tinh_lang", "Vùng Tĩnh Lặng", "vo_song", "ALL", "SNEAK_INTERACT", 1.0, 40, 3, true, false,
+                "[Mới v2.0] Mở vùng 7 block trong 6s: tắt toàn bộ kỹ năng chủ động EnchantCraft của CẢ BẠN LẪN ĐỊCH",
+                List.of("SILENCE_ZONE"));
+        changed |= addEnchantIfMissing(cfg, "ke_ve_chieu_thuc", "Sao Chép Bóng Ma", "vo_song", "SWORD", "SNEAK_INTERACT", 1.0, 30, 1, true, false,
+                "[Mới v2.0] Trúng chiêu chủ động địch sẽ ghi nhớ 15s; Shift + Chuột phải bắn lại ở 75% uy lực (Cấm Kỵ: 50%, mất 40% HP)",
+                List.of("MIRROR_SKILL"));
+        changed |= addEnchantIfMissing(cfg, "nghich_ly_thoi_gian", "Nghịch Lý Thời Gian", "thuong_co", "ARMOR", "SNEAK_INTERACT", 1.0, 45, 3, true, false,
+                "[Mới v2.0] Shift + Chuột phải lưu điểm neo; trong 5s bấm lại (hoặc tự kích khi máu < 30%) tua ngược & hoàn 50% máu đã mất",
+                List.of("TIME_PARADOX"));
+        changed |= addEnchantIfMissing(cfg, "can_can_trong_tai", "Cán Cân Trọng Tài", "thuong_co", "ARMOR", "SNEAK_INTERACT", 1.0, 45, 3, true, false,
+                "[Mới v2.0] Chọn 1 địch trong 12 block: kéo máu cả 2 về trung bình cộng (tối đa tụt 50% Max HP địch) & đồng bộ tốc độ 4s",
+                List.of("ARBITER_SCALE"));
 
         if (changed) {
             try {
                 cfg.save(file);
-                getLogger().info("Da dong bo 11 sach moi vao enchants.yml!");
+                getLogger().info("Da dong bo sach moi v2.0.0 vao enchants.yml!");
             } catch (IOException e) {
                 getLogger().warning("Khong the luu enchants.yml: " + e.getMessage());
             }
@@ -137,7 +191,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     private boolean addEnchantIfMissing(FileConfiguration cfg, String id, String displayName, String tier,
                                         String target, String trigger, double chance, int cooldown,
-                                        int maxLevel, boolean activeSkill, boolean forbidden, List<String> desc) {
+                                        int maxLevel, boolean activeSkill, boolean forbidden,
+                                        String desc, List<String> actions) {
         boolean modified = false;
         String path = "enchants." + id;
         if (!cfg.contains(path)) {
@@ -152,7 +207,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             if (forbidden) {
                 cfg.set(path + ".forbidden", true);
             }
-            cfg.set(path + ".actions", Collections.emptyList());
+            cfg.set(path + ".actions", actions);
             modified = true;
         }
 
@@ -188,12 +243,45 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 sender.sendMessage(Component.text("Lệnh này chỉ dành cho người chơi!", NamedTextColor.RED));
                 return true;
             }
-            try {
-                Method method = CentralGuiManager.class.getDeclaredMethod("openSalvageGui", Player.class);
-                method.setAccessible(true);
-                method.invoke(centralGuiManager, player);
-            } catch (Exception e) {
-                centralGuiManager.openMainHub(player);
+            centralGuiManager.openSalvageGui(player);
+            return true;
+        }
+
+        // Lệnh /setecmokhoa [on|off|status] (mở khóa chuột phải lấy trực tiếp Combo Đề Xuất cho OP)
+        if (cmd.equals("setecmokhoa")) {
+            if (!sender.hasPermission("enchantcraft.admin.combo") && !sender.isOp()) {
+                sender.sendMessage(Component.text("Bạn không có quyền sử dụng lệnh /setecmokhoa!", NamedTextColor.RED));
+                return true;
+            }
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text("Lệnh /setecmokhoa chỉ dành cho người chơi OP trong game!", NamedTextColor.RED));
+                return true;
+            }
+
+            if (args.length == 0) {
+                boolean nowUnlocked = centralGuiManager.toggleComboUnlock(player);
+                sendComboUnlockStatus(player, nowUnlocked);
+                return true;
+            }
+
+            String arg = args[0].toLowerCase(Locale.ROOT);
+            switch (arg) {
+                case "on", "bat", "true" -> {
+                    centralGuiManager.setComboUnlock(player, true);
+                    sendComboUnlockStatus(player, true);
+                }
+                case "off", "tat", "false" -> {
+                    centralGuiManager.setComboUnlock(player, false);
+                    sendComboUnlockStatus(player, false);
+                }
+                case "status", "check" -> {
+                    boolean active = centralGuiManager.isComboUnlocked(player.getUniqueId());
+                    sender.sendMessage(Component.text(active
+                            ? "Trạng thái /setecmokhoa: ĐANG MỞ (chuột phải trong Combo Đề Xuất để lấy trực tiếp)."
+                            : "Trạng thái /setecmokhoa: ĐANG KHÓA (gõ /setecmokhoa để mở).",
+                            active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+                }
+                default -> sender.sendMessage(Component.text("Sử dụng: /setecmokhoa [on | off | status]", NamedTextColor.YELLOW));
             }
             return true;
         }
@@ -212,18 +300,16 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
             String sub = args[0].toLowerCase(Locale.ROOT);
 
-            // 1. /ec reload
             if (sub.equals("reload")) {
                 reloadConfig();
                 syncMissingEnchants();
                 forbiddenManager.load();
                 enchantManager.loadEnchants();
                 combatAndToolListener.reloadEnchantsConfig();
-                sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft!", NamedTextColor.GREEN));
+                sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft v" + getPluginMeta().getVersion() + "!", NamedTextColor.GREEN));
                 return true;
             }
 
-            // 2. /ec resetforbidden [id_sách]
             if (sub.equals("resetforbidden")) {
                 if (args.length >= 2) {
                     String id = args[1].toLowerCase(Locale.ROOT);
@@ -236,7 +322,6 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 return true;
             }
 
-            // 3. Hỗ trợ phụ /ec give <người_chơi> <tên_sách> [cấp_độ] [số_lượng]
             if (sub.equals("give") && args.length >= 3) {
                 Player target = Bukkit.getPlayerExact(args[1]);
                 if (target == null) {
@@ -250,7 +335,6 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 return true;
             }
 
-            // 4. Cú pháp chính: /ec <tên_sách> [cấp_độ] [số_lượng]
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text("Chỉ người chơi trong game mới có thể nhận sách trực tiếp bằng /ec <tên_sách>!", NamedTextColor.RED));
                 return true;
@@ -284,6 +368,14 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         return false;
     }
 
+    private void sendComboUnlockStatus(Player player, boolean unlocked) {
+        if (unlocked) {
+            player.sendMessage(Component.text("✔ Đã mở khóa lấy trực tiếp Combo Đề Xuất! Vào lại /ce -> Combo Đề Xuất và Chuột Phải để nhận đồ (Shift+Chuột Phải nhận sách rời).", NamedTextColor.GREEN));
+        } else {
+            player.sendMessage(Component.text("✖ Đã khóa lại chế độ lấy trực tiếp Combo Đề Xuất.", NamedTextColor.YELLOW));
+        }
+    }
+
     private int parsePositiveInt(String raw, int def, int max) {
         try {
             int val = Integer.parseInt(raw);
@@ -312,6 +404,16 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
+
+        if (cmd.equals("setecmokhoa")) {
+            if (!sender.hasPermission("enchantcraft.admin.combo") && !sender.isOp()) {
+                return Collections.emptyList();
+            }
+            if (args.length == 1) {
+                return filterPrefix(List.of("on", "off", "status"), args[0]);
+            }
+            return Collections.emptyList();
+        }
 
         if (cmd.equals("ec")) {
             if (!sender.hasPermission("enchantcraft.admin") && !sender.isOp()) {

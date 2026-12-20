@@ -79,6 +79,32 @@ public class EnchantManager implements Listener {
     // Hét Giá (lưu công thức giao dịch gốc của dân làng)
     private final Map<UUID, List<MerchantRecipe>> originalMerchantRecipes = new HashMap<>();
 
+    // Trạng thái 18 phù phép Đợt 2 (126/126 hoạt động đầy đủ)
+    private final Map<UUID, Long> silenceUntil = new HashMap<>();
+    private final List<SilenceZone> activeSilenceZones = new ArrayList<>();
+    private final List<SonicSphere> activeSonicSpheres = new ArrayList<>();
+    private final List<SwampTrapZone> activeSwampTraps = new ArrayList<>();
+    private final Map<UUID, PrisonTrap> activePrisons = new HashMap<>();
+    private final Map<UUID, Long> medusaAuraUntil = new HashMap<>();
+    private final Map<UUID, Long> petrifiedUntil = new HashMap<>();
+    private final Map<UUID, Integer> longNoStacks = new HashMap<>();
+    private final Map<UUID, Long> longNoExpire = new HashMap<>();
+    private final Map<UUID, BloodDebtData> bloodDebts = new HashMap<>();
+    private final Map<UUID, PendingChainHit> pendingChainHits = new HashMap<>();
+    private final List<MeteorChainLink> activeMeteorChains = new ArrayList<>();
+    private final Map<UUID, MirrorCloneData> activeMirrorClones = new HashMap<>();
+    private final Map<UUID, CopiedSkillData> copiedSkills = new HashMap<>();
+    private final Map<UUID, TimeAnchorData> timeAnchors = new HashMap<>();
+    private final Set<UUID> spiritWolves = new HashSet<>();
+    private final Map<UUID, UUID> parasiteHosts = new HashMap<>();
+    private final Set<UUID> gravityFlipActive = new HashSet<>();
+
+    private final NamespacedKey sniperArrowKey;
+    private final NamespacedKey sniperOriginKey;
+    private final NamespacedKey tsarArrowKey;
+    private final NamespacedKey mirrorCloneKey;
+    private final NamespacedKey spiritWolfKey;
+
     private final NamespacedKey bookDataKey;
     private final NamespacedKey itemEnchantsKey;
     private final NamespacedKey skillProjectileKey;
@@ -137,6 +163,126 @@ public class EnchantManager implements Listener {
         List<String> pool;
     }
 
+    private static class SilenceZone {
+        final Location center;
+        final double radius;
+        final long expireAt;
+        SilenceZone(Location center, double radius, long expireAt) {
+            this.center = center;
+            this.radius = radius;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class SonicSphere {
+        final UUID casterUuid;
+        final Location center;
+        final double radius;
+        final long expireAt;
+        final int level;
+        SonicSphere(UUID casterUuid, Location center, double radius, long expireAt, int level) {
+            this.casterUuid = casterUuid;
+            this.center = center;
+            this.radius = radius;
+            this.expireAt = expireAt;
+            this.level = level;
+        }
+    }
+
+    private static class SwampTrapZone {
+        final UUID casterUuid;
+        final Location center;
+        final long expireAt;
+        final List<Location> changedBlocks;
+        SwampTrapZone(UUID casterUuid, Location center, long expireAt, List<Location> changedBlocks) {
+            this.casterUuid = casterUuid;
+            this.center = center;
+            this.expireAt = expireAt;
+            this.changedBlocks = changedBlocks;
+        }
+    }
+
+    private static class PrisonTrap {
+        final Location center;
+        final double radius;
+        final long expireAt;
+        PrisonTrap(Location center, double radius, long expireAt) {
+            this.center = center;
+            this.radius = radius;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class BloodDebtData {
+        final UUID casterUuid;
+        double accumulated;
+        final Location startLoc;
+        final long expireAt;
+        BloodDebtData(UUID casterUuid, double initial, Location startLoc, long expireAt) {
+            this.casterUuid = casterUuid;
+            this.accumulated = initial;
+            this.startLoc = startLoc;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class PendingChainHit {
+        final UUID firstTargetUuid;
+        final long expireAt;
+        PendingChainHit(UUID firstTargetUuid, long expireAt) {
+            this.firstTargetUuid = firstTargetUuid;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class MeteorChainLink {
+        final UUID a;
+        final UUID b;
+        final long expireAt;
+        MeteorChainLink(UUID a, UUID b, long expireAt) {
+            this.a = a;
+            this.b = b;
+            this.expireAt = expireAt;
+        }
+        boolean involves(UUID u) {
+            return a.equals(u) || b.equals(u);
+        }
+        UUID other(UUID u) {
+            return a.equals(u) ? b : a;
+        }
+    }
+
+    private static class MirrorCloneData {
+        final UUID ownerUuid;
+        final long expireAt;
+        MirrorCloneData(UUID ownerUuid, long expireAt) {
+            this.ownerUuid = ownerUuid;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class CopiedSkillData {
+        final String enchantId;
+        final int level;
+        final long expireAt;
+        CopiedSkillData(String enchantId, int level, long expireAt) {
+            this.enchantId = enchantId;
+            this.level = level;
+            this.expireAt = expireAt;
+        }
+    }
+
+    private static class TimeAnchorData {
+        final Location loc;
+        final double health;
+        final long expireAt;
+        TimeAnchorData(Location loc, double health, long expireAt) {
+            this.loc = loc;
+            this.health = health;
+            this.expireAt = expireAt;
+        }
+    }
+
     public EnchantManager(EnchantCraftPlugin plugin) {
         this.plugin = plugin;
         this.bookDataKey = new NamespacedKey(plugin, "ec_book_data");
@@ -149,6 +295,11 @@ public class EnchantManager implements Listener {
         this.bachLongMaKey = new NamespacedKey(plugin, "bach_long_ma_owner");
         this.thucThanOwnerKey = new NamespacedKey(plugin, "thuc_than_owner");
         this.thucThanTargetKey = new NamespacedKey(plugin, "thuc_than_target");
+        this.sniperArrowKey = new NamespacedKey(plugin, "ec_sniper_lvl");
+        this.sniperOriginKey = new NamespacedKey(plugin, "ec_sniper_origin");
+        this.tsarArrowKey = new NamespacedKey(plugin, "ec_tsar_arrow");
+        this.mirrorCloneKey = new NamespacedKey(plugin, "ec_mirror_clone");
+        this.spiritWolfKey = new NamespacedKey(plugin, "ec_spirit_wolf");
     }
 
     public void loadEnchants() {
@@ -246,14 +397,22 @@ public class EnchantManager implements Listener {
 
     public boolean isForbiddenEnchant(String id) {
         if (id == null) return false;
-        String lower = id.toLowerCase();
-        return lower.equals("vu_dieu_nguyen_tu")
-                || lower.equals("van_kiem_trieu_lai")
-                || lower.equals("thich_nghi")
-                || lower.equals("mat_kiem_soat")
-                || lower.equals("sat_thu")
-                || lower.equals("hien_te")
-                || lower.equals("kiem_chi_cuc_tieu_thien");
+        return plugin.getForbiddenManager().isForbidden(id.toLowerCase(Locale.ROOT));
+    }
+
+    public boolean isSilenced(UUID uuid) {
+        long now = System.currentTimeMillis();
+        if (now < silenceUntil.getOrDefault(uuid, 0L)) return true;
+        Player p = Bukkit.getPlayer(uuid);
+        if (p == null || !p.isOnline()) return false;
+        Location loc = p.getLocation();
+        for (SilenceZone z : activeSilenceZones) {
+            if (now <= z.expireAt && loc.getWorld().equals(z.center.getWorld())
+                    && loc.distanceSquared(z.center) <= z.radius * z.radius) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String getForbiddenKeyOnItem(ItemStack item) {
@@ -310,6 +469,38 @@ public class EnchantManager implements Listener {
         }
         wardenGuards.clear();
         activeArenas.clear();
+
+        for (SwampTrapZone z : activeSwampTraps) {
+            restoreSwampVisuals(z);
+        }
+        activeSwampTraps.clear();
+        activeSilenceZones.clear();
+        activeSonicSpheres.clear();
+        activePrisons.clear();
+        medusaAuraUntil.clear();
+        petrifiedUntil.clear();
+        longNoStacks.clear();
+        longNoExpire.clear();
+        bloodDebts.clear();
+        pendingChainHits.clear();
+        activeMeteorChains.clear();
+        copiedSkills.clear();
+        timeAnchors.clear();
+        silenceUntil.clear();
+        parasiteHosts.clear();
+        gravityFlipActive.clear();
+
+        for (UUID cloneUid : activeMirrorClones.keySet()) {
+            Entity e = Bukkit.getEntity(cloneUid);
+            if (e != null) e.remove();
+        }
+        activeMirrorClones.clear();
+
+        for (UUID wolfUid : spiritWolves) {
+            Entity e = Bukkit.getEntity(wolfUid);
+            if (e != null) e.remove();
+        }
+        spiritWolves.clear();
 
         for (Player p : Bukkit.getOnlinePlayers()) {
             AttributeInstance gaiaAttr = p.getAttribute(Attribute.MAX_HEALTH);
@@ -802,6 +993,8 @@ public class EnchantManager implements Listener {
             applyMaxHealthModifier(player, gaiaHealthKey, gaiaMaxBonus);
             applyMaxHealthModifier(player, cuuNguHealthKey, cuuNguMaxBonus);
         }
+
+        tickDot2States();
     }
 
     private boolean isPositivePotion(PotionEffectType type) {
@@ -839,6 +1032,7 @@ public class EnchantManager implements Listener {
 
     @EventHandler
     public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() == EquipmentSlot.OFF_HAND) return;
         Player player = event.getPlayer();
         Action action = event.getAction();
         ItemStack hand = player.getInventory().getItemInMainHand();
@@ -857,6 +1051,7 @@ public class EnchantManager implements Listener {
             if (chuTuocLvl > 0 && checkAndSetCooldown(player.getUniqueId(), "chu_tuoc_orb", Math.max(2, 6 - chuTuocLvl))) {
                 launchChuTuocFireballs(player, chuTuocLvl);
             }
+            triggerSonicSphereCheck(player);
             return;
         }
 
@@ -892,6 +1087,10 @@ public class EnchantManager implements Listener {
                 int lvl = entry.getValue();
 
                 if (sneaking && ce.getTrigger().equals("SNEAK_INTERACT")) {
+                    if (!id.equals("vung_tinh_lang") && ce.isActiveSkill() && isSilenced(player.getUniqueId())) {
+                        player.sendActionBar(Component.text("✖ Bạn đang bị Câm Lặng — không thể dùng kỹ năng!", NamedTextColor.DARK_GRAY));
+                        continue;
+                    }
                     if (id.equals("mat_kiem_soat")) {
                         if (!plugin.getForbiddenManager().canHoldForbidden(player, id)) {
                             player.sendActionBar(Component.text("✖ Bạn không đủ tư cách dùng Mất Kiểm Soát!", NamedTextColor.RED));
@@ -906,6 +1105,10 @@ public class EnchantManager implements Listener {
                         executeActions(player, null, item, ce, lvl, 0);
                     }
                 } else if (!sneaking && ce.getTrigger().equals("INTERACT")) {
+                    if (ce.isActiveSkill() && isSilenced(player.getUniqueId())) {
+                        player.sendActionBar(Component.text("✖ Bạn đang bị Câm Lặng — không thể dùng kỹ năng!", NamedTextColor.DARK_GRAY));
+                        continue;
+                    }
                     if (id.equals("van_kiem_trieu_lai") && !plugin.getForbiddenManager().canHoldForbidden(player, id)) {
                         player.sendActionBar(Component.text("✖ Bạn không đủ tư cách dùng Vạn Kiếm Triều Lai!", NamedTextColor.RED));
                         continue;
@@ -951,6 +1154,10 @@ public class EnchantManager implements Listener {
             for (Map.Entry<String, Integer> entry : map.entrySet()) {
                 CustomEnchant ce = getEnchant(entry.getKey());
                 if (ce == null || !ce.getTrigger().equals("SNEAK")) continue;
+                if (ce.isActiveSkill() && isSilenced(uuid)) {
+                    player.sendActionBar(Component.text("✖ Bạn đang bị Câm Lặng!", NamedTextColor.DARK_GRAY));
+                    continue;
+                }
                 int lvl = entry.getValue();
                 if (checkAndSetCooldown(uuid, ce.getId(), ce.getCooldown())) {
                     executeActions(player, null, armor, ce, lvl, 0);
@@ -1005,11 +1212,45 @@ public class EnchantManager implements Listener {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
 
-        if (System.currentTimeMillis() < immobilizedUntil.getOrDefault(uuid, 0L)) {
+        long nowMove = System.currentTimeMillis();
+        if (nowMove < immobilizedUntil.getOrDefault(uuid, 0L)) {
             if (event.hasChangedPosition()) {
                 event.setTo(event.getFrom());
             }
             return;
+        }
+
+        PrisonTrap trap = activePrisons.get(uuid);
+        if (trap != null) {
+            if (nowMove > trap.expireAt) {
+                activePrisons.remove(uuid);
+            } else if (event.hasChangedPosition()) {
+                Location to = event.getTo();
+                if (!to.getWorld().equals(trap.center.getWorld())
+                        || to.distanceSquared(trap.center) > trap.radius * trap.radius) {
+                    event.setTo(event.getFrom());
+                    player.sendActionBar(Component.text("⛓ [Ngục Tù Vĩnh Hằng] Không thể thoát!", NamedTextColor.DARK_PURPLE));
+                    return;
+                }
+            }
+        }
+
+        if (event.hasChangedPosition()) {
+            double dySwamp = event.getTo().getY() - event.getFrom().getY();
+            if (dySwamp > 0.08) {
+                for (SwampTrapZone z : activeSwampTraps) {
+                    if (nowMove <= z.expireAt && !z.casterUuid.equals(uuid)
+                            && event.getFrom().getWorld().equals(z.center.getWorld())
+                            && Math.abs(event.getFrom().getX() - z.center.getX()) <= 2.6
+                            && Math.abs(event.getFrom().getZ() - z.center.getZ()) <= 2.6
+                            && Math.abs(event.getFrom().getY() - z.center.getY()) <= 2.5) {
+                        Location clamped = event.getTo().clone();
+                        clamped.setY(event.getFrom().getY());
+                        event.setTo(clamped);
+                        break;
+                    }
+                }
+            }
         }
 
         if (player.isSneaking() && !activeClouds.contains(uuid) && event.hasChangedPosition()) {
@@ -1027,6 +1268,12 @@ public class EnchantManager implements Listener {
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
+        PrisonTrap pTrap = activePrisons.get(uuid);
+        if (pTrap != null && System.currentTimeMillis() <= pTrap.expireAt) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("⛓ [Ngục Tù Vĩnh Hằng] Cấm dịch chuyển!", NamedTextColor.DARK_PURPLE));
+            return;
+        }
         for (LifeDeathArena arena : activeArenas) {
             if (arena.involves(uuid)) {
                 Location to = event.getTo();
@@ -1078,6 +1325,19 @@ public class EnchantManager implements Listener {
             if (h != null) h.remove();
         }
 
+        silenceUntil.remove(uuid);
+        activePrisons.remove(uuid);
+        medusaAuraUntil.remove(uuid);
+        petrifiedUntil.remove(uuid);
+        longNoStacks.remove(uuid);
+        longNoExpire.remove(uuid);
+        bloodDebts.remove(uuid);
+        pendingChainHits.remove(uuid);
+        copiedSkills.remove(uuid);
+        timeAnchors.remove(uuid);
+        parasiteHosts.remove(uuid);
+        gravityFlipActive.remove(uuid);
+
         activeArenas.removeIf(arena -> {
             if (arena.involves(uuid)) {
                 UUID winnerUid = arena.casterUuid.equals(uuid) ? arena.targetUuid : arena.casterUuid;
@@ -1102,6 +1362,25 @@ public class EnchantManager implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
         Entity victimEnt = event.getEntity();
+
+        // Kẻ Mang Gương: đánh trúng phân thân -> vỡ kính, Mù 2s + Phát Sáng 5s
+        if (victimEnt instanceof ArmorStand stand && activeMirrorClones.containsKey(stand.getUniqueId())) {
+            event.setCancelled(true);
+            MirrorCloneData data = activeMirrorClones.remove(stand.getUniqueId());
+            Location cLoc = stand.getLocation().add(0, 1.0, 0);
+            stand.remove();
+            cLoc.getWorld().spawnParticle(Particle.BLOCK, cLoc, 25, 0.4, 0.6, 0.4, 0.1, Material.GLASS.createBlockData());
+            cLoc.getWorld().playSound(cLoc, Sound.ENTITY_ITEM_BREAK, 1.2f, 1.5f);
+            LivingEntity atk = resolveLivingDamager(event.getDamager());
+            if (atk != null && !atk.getUniqueId().equals(data.ownerUuid)) {
+                atk.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 40, 0));
+                atk.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0));
+                if (atk instanceof Player ap) {
+                    ap.sendActionBar(Component.text("◈ [Kẻ Mang Gương] Phân thân vỡ tan!", NamedTextColor.AQUA));
+                }
+            }
+            return;
+        }
 
         if (victimEnt instanceof Warden warden && wardenGuards.containsKey(warden.getUniqueId())) {
             WardenGuardData data = wardenGuards.get(warden.getUniqueId());
@@ -1176,7 +1455,69 @@ public class EnchantManager implements Listener {
             return;
         }
 
+        // Bắn Tỉa: mũi tên không trọng lực, càng xa càng đau (+150% ở 45m) + lộ diện
+        if (event.getDamager() instanceof AbstractArrow sArrow
+                && sArrow.getPersistentDataContainer().has(sniperArrowKey, PersistentDataType.INTEGER)) {
+            String originStr = sArrow.getPersistentDataContainer().get(sniperOriginKey, PersistentDataType.STRING);
+            if (originStr != null) {
+                String[] op = originStr.split(",");
+                if (op.length == 3) {
+                    double ox = parseDouble(op[0], victim.getLocation().getX());
+                    double oy = parseDouble(op[1], victim.getLocation().getY());
+                    double oz = parseDouble(op[2], victim.getLocation().getZ());
+                    double dist = victim.getLocation().toVector().distance(new Vector(ox, oy, oz));
+                    double bonus = Math.min(1.50, (dist / 45.0) * 1.50);
+                    event.setDamage(event.getDamage() * (1.0 + bonus));
+                    victim.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0));
+                }
+            }
+        }
+
         LivingEntity attacker = resolveLivingDamager(event.getDamager());
+
+        // Ánh Mắt Medusa: kẻ hóa đá giảm 35% dmg vật lý gây ra; bị đập bằng Cúp chịu x2.5 dmg
+        if (attacker != null && System.currentTimeMillis() < petrifiedUntil.getOrDefault(attacker.getUniqueId(), 0L)) {
+            event.setDamage(event.getDamage() * 0.65);
+        }
+        if (System.currentTimeMillis() < petrifiedUntil.getOrDefault(victim.getUniqueId(), 0L)
+                && attacker instanceof Player pAtk
+                && pAtk.getInventory().getItemInMainHand().getType().name().endsWith("_PICKAXE")) {
+            event.setDamage(event.getDamage() * 2.5);
+            victim.getWorld().playSound(victim.getLocation(), Sound.BLOCK_ANVIL_USE, 0.9f, 1.5f);
+            pAtk.sendActionBar(Component.text("⛏ [Medusa] Phá đá x2.5 sát thương!", NamedTextColor.GOLD));
+        }
+
+        // Cộng Hưởng Âm Thanh: địch đánh trong vùng cầu cộng hưởng -> nổ sóng âm & câm lặng 2s
+        if (attacker instanceof Player atkPlayer) {
+            triggerSonicSphereCheck(atkPlayer);
+        }
+
+        // Bom Nợ Máu: dồn sát thương vào ấn nợ
+        BloodDebtData debt = bloodDebts.get(victim.getUniqueId());
+        if (debt != null && System.currentTimeMillis() <= debt.expireAt) {
+            debt.accumulated += event.getDamage();
+        }
+
+        // Dây Xích Sao Băng: lan 35% sát thương giữa 2 mục tiêu đang nối xích
+        if (!damageRecursionGuard.contains(victim.getUniqueId())) {
+            long nowChain = System.currentTimeMillis();
+            for (MeteorChainLink link : activeMeteorChains) {
+                if (nowChain <= link.expireAt && link.involves(victim.getUniqueId())) {
+                    UUID otherUid = link.other(victim.getUniqueId());
+                    Entity otherEnt = Bukkit.getEntity(otherUid);
+                    if (otherEnt instanceof LivingEntity otherLiving && !otherLiving.isDead()) {
+                        double shared = event.getDamage() * 0.35;
+                        damageRecursionGuard.add(otherUid);
+                        try {
+                            otherLiving.damage(shared, attacker);
+                        } finally {
+                            damageRecursionGuard.remove(otherUid);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
 
         if (attacker instanceof Player player && !damageRecursionGuard.contains(player.getUniqueId())) {
             ItemStack weapon = player.getInventory().getItemInMainHand();
@@ -1249,6 +1590,19 @@ public class EnchantManager implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFatalDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+
+        // Nghịch Lý Thời Gian: tự kích hoạt nếu máu tụt xuống dưới 30% Max HP khi đang có điểm neo
+        TimeAnchorData anchor = timeAnchors.get(player.getUniqueId());
+        if (anchor != null && System.currentTimeMillis() <= anchor.expireAt) {
+            AttributeInstance mAttr = player.getAttribute(Attribute.MAX_HEALTH);
+            double maxHp = mAttr != null ? mAttr.getValue() : 20.0;
+            if (player.getHealth() - event.getFinalDamage() < maxHp * 0.30) {
+                event.setCancelled(true);
+                triggerTimeRewind(player);
+                return;
+            }
+        }
+
         if (player.getHealth() - event.getFinalDamage() > 0) return;
 
         LivingEntity killerEntity = null;
@@ -1393,12 +1747,34 @@ public class EnchantManager implements Listener {
         Map<String, Integer> map = getItemEnchants(bow);
         if (map.isEmpty()) return;
 
+        triggerSonicSphereCheck(player);
         if (event.getProjectile() instanceof AbstractArrow arrow) {
             List<String> serialized = new ArrayList<>();
             for (Map.Entry<String, Integer> e : map.entrySet()) {
                 serialized.add(e.getKey() + ":" + e.getValue());
             }
             arrow.getPersistentDataContainer().set(arrowEnchantsKey, PersistentDataType.STRING, String.join(";", serialized));
+
+            // Bắn Tỉa: mũi tên không trọng lực, tốc độ x2.2, lưu tọa độ gốc
+            if (map.containsKey("ban_tia")) {
+                arrow.setGravity(false);
+                arrow.setVelocity(arrow.getVelocity().multiply(2.2));
+                Location orig = player.getLocation();
+                arrow.getPersistentDataContainer().set(sniperArrowKey, PersistentDataType.INTEGER, map.get("ban_tia"));
+                arrow.getPersistentDataContainer().set(sniperOriginKey, PersistentDataType.STRING,
+                        String.format(Locale.US, "%.2f,%.2f,%.2f", orig.getX(), orig.getY(), orig.getZ()));
+                player.playSound(orig, Sound.ENTITY_ARROW_SHOOT, 1.0f, 1.8f);
+            }
+
+            // Sa Hoàng: đánh dấu tên hạt nhân & phá vỡ cây cung ngay lập tức
+            if (map.containsKey("sa_hoang")) {
+                arrow.getPersistentDataContainer().set(tsarArrowKey, PersistentDataType.BYTE, (byte) 1);
+                bow.setAmount(0);
+                player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.2f, 0.6f);
+                player.playSound(player.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.2f, 0.8f);
+                Bukkit.broadcast(Component.text("☢ [Sa Hoàng] ", NamedTextColor.DARK_RED, TextDecoration.BOLD)
+                        .append(Component.text(player.getName() + " đã khai hỏa mũi tên tận thế!", NamedTextColor.RED)));
+            }
         }
 
         for (Map.Entry<String, Integer> entry : map.entrySet()) {
@@ -1521,6 +1897,17 @@ public class EnchantManager implements Listener {
     // =========================================================================
 
     private void executeActions(Player actor, LivingEntity target, ItemStack item, CustomEnchant ce, int level, double baseDamage) {
+        if (ce.isActiveSkill() && !ce.getId().equals("vung_tinh_lang") && isSilenced(actor.getUniqueId())) {
+            actor.sendActionBar(Component.text("✖ Bạn đang bị Câm Lặng — không thể kích hoạt kỹ năng!", NamedTextColor.DARK_GRAY));
+            return;
+        }
+        // Sao Chép Bóng Ma: ghi nhớ chiêu chủ động của địch khi bị đánh trúng
+        if (ce.isActiveSkill() && target instanceof Player tp && !tp.getUniqueId().equals(actor.getUniqueId())
+                && !ce.getId().equals("ke_ve_chieu_thuc")
+                && getEnchantLevel(tp.getInventory().getItemInMainHand(), "ke_ve_chieu_thuc") > 0) {
+            copiedSkills.put(tp.getUniqueId(), new CopiedSkillData(ce.getId(), level, System.currentTimeMillis() + 15_000L));
+            tp.sendActionBar(Component.text("✦ [Sao Chép Bóng Ma] Đã ghi nhớ: " + ce.getDisplayName() + " (15s)!", NamedTextColor.LIGHT_PURPLE));
+        }
         for (String actionStr : ce.getActions()) {
             String[] parts = actionStr.split(":");
             String cmd = parts[0].toUpperCase();
@@ -1528,7 +1915,7 @@ public class EnchantManager implements Listener {
             switch (cmd) {
                 case "ATOMIC_DANCE" -> {
                     double radius = parts.length > 1 ? parseDouble(parts[1], 70.0) : 70.0;
-                    int count = parts.length > 2 ? parseInt(parts[2], 200) : 200;
+                    int count = parts.length > 2 ? parseInt(parts[2], 250) : 250;
                     triggerAtomicDance(actor, radius, count);
                 }
                 case "MYRIAD_SWORDS" -> triggerCrescentSwordFormation(actor);
@@ -1971,6 +2358,33 @@ public class EnchantManager implements Listener {
                         actor.sendActionBar(LegacyComponentSerializer.legacyAmpersand().deserialize(msg));
                     }
                 }
+                case "SOUL_FORGE" -> trySoulForge(actor, item);
+                case "SONIC_RESONANCE" -> triggerSonicResonance(actor, level);
+                case "SWAMP_TRAP" -> triggerSwampTrap(actor, level);
+                case "LONG_NO_PASSIVE" -> {
+                    if (target != null) triggerLongNo(actor, target, level, baseDamage);
+                }
+                case "MIRROR_CLONE" -> triggerMirrorClone(actor, level);
+                case "BLOOD_DEBT" -> {
+                    if (target != null) triggerBloodDebt(actor, target, baseDamage);
+                }
+                case "METEOR_CHAIN" -> {
+                    if (target != null) triggerMeteorChain(actor, target);
+                }
+                case "PARASITE_MOUNT" -> triggerParasiteMount(actor, level);
+                case "WOLF_SOUL_PACK" -> triggerWolfSoulPack(actor, level);
+                case "GRAVITY_FLIP" -> {
+                    if (target != null) triggerGravityFlip(actor, target, level);
+                }
+                case "ETERNAL_PRISON" -> triggerEternalPrison(actor, level);
+                case "MEDUSA_GAZE" -> triggerMedusaGaze(actor, level);
+                case "SILENCE_ZONE" -> triggerSilenceZone(actor, level);
+                case "MIRROR_SKILL" -> triggerMirrorSkill(actor);
+                case "TIME_PARADOX" -> triggerTimeParadox(actor);
+                case "ARBITER_SCALE" -> triggerArbiterScale(actor);
+                case "SNIPER_SHOT", "TSAR_BOW_SHOT" -> {
+                    // Được xử lý tại onEntityShootBow và ProjectileHitEvent
+                }
             }
         }
     }
@@ -1998,8 +2412,8 @@ public class EnchantManager implements Listener {
 
             Location spawnLoc = new Location(world, x, spawnY, z);
             TNTPrimed tnt = (TNTPrimed) world.spawnEntity(spawnLoc, EntityType.TNT);
-            tnt.setFuseTicks(45);
-            tnt.setYield(11.5f);
+            tnt.setFuseTicks(45); // Nổ 1 thể đồng loạt theo cấu hình
+            tnt.setYield(12.0f); // Sức nổ x3 TNT thường (4.0f -> 12.0f)
             tnt.setIsIncendiary(false);
             tnt.setVelocity(new Vector(0, -0.45, 0));
             tnt.getPersistentDataContainer().set(atomicTntKey, PersistentDataType.STRING, caster.getUniqueId().toString());
@@ -3265,6 +3679,507 @@ public class EnchantManager implements Listener {
             return Double.parseDouble(s);
         } catch (NumberFormatException e) {
             return def;
+        }
+    }
+
+    // =========================================================================
+    // HỆ THỐNG 18 PHÙ PHÉP ĐỢT 2 (V2.0.0 + CLASSIC)
+    // =========================================================================
+
+    @EventHandler
+    public void onProjectileHitDot2(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof AbstractArrow arrow)) return;
+        if (!arrow.getPersistentDataContainer().has(tsarArrowKey, PersistentDataType.BYTE)) return;
+        arrow.getPersistentDataContainer().remove(tsarArrowKey);
+        Location loc = arrow.getLocation();
+        World w = loc.getWorld();
+        if (w != null) {
+            w.createExplosion(loc, 10.0f, true, true);
+            w.spawnParticle(Particle.EXPLOSION_EMITTER, loc, 4, 2.0, 2.0, 2.0, 0.1);
+            w.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.5f);
+        }
+        arrow.remove();
+    }
+
+    @EventHandler
+    public void onConsumeGoldenAppleSonic(PlayerItemConsumeEvent event) {
+        Material m = event.getItem().getType();
+        if (m == Material.GOLDEN_APPLE || m == Material.ENCHANTED_GOLDEN_APPLE) {
+            triggerSonicSphereCheck(event.getPlayer());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onItemDamageSoulForge(PlayerItemDamageEvent event) {
+        ItemStack item = event.getItem();
+        if (item == null || item.getType().isAir() || getEnchantLevel(item, "chiet_xuat_sinh_luc") <= 0) return;
+        if (trySoulForge(event.getPlayer(), item)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean trySoulForge(Player player, ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return false;
+        if (!(item.getItemMeta() instanceof Damageable dmg)) return false;
+        int maxDur = item.getType().getMaxDurability();
+        if (maxDur <= 0) return false;
+        int remaining = maxDur - dmg.getDamage();
+        if (remaining > Math.max(1, (int) Math.floor(maxDur * 0.05))) return false;
+        if (player.getLevel() < 3) return false;
+
+        player.setLevel(player.getLevel() - 3);
+        int newDamage = Math.max(0, (int) Math.round(maxDur * 0.50));
+        dmg.setDamage(newDamage);
+        item.setItemMeta(dmg);
+        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.9f, 1.4f);
+        player.sendActionBar(Component.text("✦ [Lò Nung Linh Hồn] Đốt 3 cấp XP hồi 50% độ bền!", NamedTextColor.AQUA));
+        return true;
+    }
+
+    private void triggerSonicResonance(Player caster, int level) {
+        long expire = System.currentTimeMillis() + 5_000L;
+        activeSonicSpheres.add(new SonicSphere(caster.getUniqueId(), caster.getLocation().clone(), 6.0, expire, level));
+        caster.getWorld().playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 1.0f, 1.6f);
+        caster.sendActionBar(Component.text("◎ [Cộng Hưởng Âm Thanh] Mở cầu cộng hưởng 5s!", NamedTextColor.AQUA, TextDecoration.BOLD));
+    }
+
+    private void triggerSonicSphereCheck(Player actor) {
+        long now = System.currentTimeMillis();
+        UUID uid = actor.getUniqueId();
+        Location loc = actor.getLocation();
+        for (SonicSphere s : activeSonicSpheres) {
+            if (now > s.expireAt || s.casterUuid.equals(uid)) continue;
+            if (!loc.getWorld().equals(s.center.getWorld()) || loc.distanceSquared(s.center) > s.radius * s.radius) continue;
+            if (!checkAndSetCooldown(uid, "sonic_res_proc", 2)) continue;
+            silenceUntil.put(uid, now + 2_000L);
+            double dmg = 3.0 + s.level;
+            actor.damage(dmg);
+            actor.getWorld().spawnParticle(Particle.SONIC_BOOM, loc.clone().add(0, 1.0, 0), 1);
+            actor.getWorld().playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.0f, 1.3f);
+            actor.sendActionBar(Component.text("✖ [Cộng Hưởng] Dính sóng âm & Câm Lặng 2s!", NamedTextColor.DARK_AQUA));
+            break;
+        }
+    }
+
+    private void triggerSwampTrap(Player caster, int level) {
+        LivingEntity target = findNearestEnemy(caster, 12.0);
+        Location center = (target != null ? target.getLocation() : caster.getLocation()).getBlock().getLocation();
+        List<Location> changed = new ArrayList<>();
+        World world = center.getWorld();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                Location bl = center.clone().add(dx, -1, dz);
+                if (!world.getBlockAt(bl).getType().isAir()) {
+                    changed.add(bl);
+                    for (Player p : world.getPlayers()) {
+                        if (p.getLocation().distanceSquared(bl) <= 40 * 40) {
+                            p.sendBlockChange(bl, Material.SOUL_SAND.createBlockData());
+                        }
+                    }
+                }
+            }
+        }
+        activeSwampTraps.add(new SwampTrapZone(caster.getUniqueId(), center, System.currentTimeMillis() + 5_000L, changed));
+        caster.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1));
+        world.playSound(center, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.0f, 0.7f);
+        caster.sendActionBar(Component.text("❖ [Bẫy Đầm Lầy] Bùn lầy ảo 5x5 (5s)!", NamedTextColor.DARK_GREEN, TextDecoration.BOLD));
+    }
+
+    private void restoreSwampVisuals(SwampTrapZone zone) {
+        World w = zone.center.getWorld();
+        if (w == null) return;
+        for (Location bl : zone.changedBlocks) {
+            org.bukkit.block.data.BlockData realData = w.getBlockAt(bl).getBlockData();
+            for (Player p : w.getPlayers()) {
+                p.sendBlockChange(bl, realData);
+            }
+        }
+    }
+
+    private void triggerLongNo(Player actor, LivingEntity target, int level, double baseDamage) {
+        UUID uid = actor.getUniqueId();
+        long now = System.currentTimeMillis();
+        if (now > longNoExpire.getOrDefault(uid, 0L)) {
+            longNoStacks.put(uid, 0);
+        }
+        int stacks = Math.min(5, longNoStacks.getOrDefault(uid, 0) + 1);
+        longNoStacks.put(uid, stacks);
+        longNoExpire.put(uid, now + 8_000L);
+
+        double bonusDmg = baseDamage * (stacks * 0.12);
+        if (stacks < 5) {
+            applyTrueDamageSafe(actor, target, bonusDmg);
+            actor.sendActionBar(Component.text("◈ [Long Nộ] Tích tầng: " + stacks + "/5", NamedTextColor.GOLD));
+        } else {
+            longNoStacks.put(uid, 0);
+            double burst = 4.0 + level * 2.0 + bonusDmg;
+            applyTrueDamageSafe(actor, target, burst);
+            AttributeInstance attr = actor.getAttribute(Attribute.MAX_HEALTH);
+            double maxHp = attr != null ? attr.getValue() : 20.0;
+            actor.setHealth(Math.min(maxHp, actor.getHealth() + 4.0));
+            target.getWorld().spawnParticle(Particle.EXPLOSION, target.getLocation().add(0, 1.0, 0), 2);
+            target.getWorld().playSound(target.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.9f, 1.4f);
+            actor.sendActionBar(Component.text("✦ [Long Nộ] BÙNG NỔ LONG UY!", NamedTextColor.RED, TextDecoration.BOLD));
+        }
+    }
+
+    private void triggerMirrorClone(Player caster, int level) {
+        Location spawnLoc = caster.getLocation().clone();
+        World w = spawnLoc.getWorld();
+        ArmorStand clone = (ArmorStand) w.spawnEntity(spawnLoc, EntityType.ARMOR_STAND);
+        clone.setGravity(false);
+        clone.setBasePlate(false);
+        clone.setArms(true);
+        clone.customName(Component.text(caster.getName(), NamedTextColor.AQUA));
+        clone.setCustomNameVisible(true);
+        if (caster.getInventory().getHelmet() != null) clone.getEquipment().setHelmet(caster.getInventory().getHelmet().clone());
+        if (caster.getInventory().getChestplate() != null) clone.getEquipment().setChestplate(caster.getInventory().getChestplate().clone());
+        if (caster.getInventory().getLeggings() != null) clone.getEquipment().setLeggings(caster.getInventory().getLeggings().clone());
+        if (caster.getInventory().getBoots() != null) clone.getEquipment().setBoots(caster.getInventory().getBoots().clone());
+        clone.getPersistentDataContainer().set(mirrorCloneKey, PersistentDataType.BYTE, (byte) 1);
+
+        activeMirrorClones.put(clone.getUniqueId(), new MirrorCloneData(caster.getUniqueId(), System.currentTimeMillis() + 4_000L));
+        caster.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 60, 0));
+        Vector back = caster.getLocation().getDirection().setY(0).normalize().multiply(-1.05).setY(0.2);
+        caster.setVelocity(back);
+        w.playSound(spawnLoc, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.0f, 1.2f);
+        caster.sendActionBar(Component.text("◈ [Kẻ Mang Gương] Phân thân ảo 4s!", NamedTextColor.AQUA));
+    }
+
+    private void triggerBloodDebt(Player caster, LivingEntity target, double initialDamage) {
+        UUID tUid = target.getUniqueId();
+        if (bloodDebts.containsKey(tUid)) return;
+        bloodDebts.put(tUid, new BloodDebtData(caster.getUniqueId(), Math.max(0.0, initialDamage), target.getLocation().clone(), System.currentTimeMillis() + 5_000L));
+        target.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, target.getLocation().add(0, 1.2, 0), 10, 0.3, 0.4, 0.3, 0.05);
+        caster.sendActionBar(Component.text("☠ [Bom Nợ Máu] Đã gắn ấn nợ 5s!", NamedTextColor.DARK_RED));
+    }
+
+    private void detonateBloodDebt(UUID victimUid, BloodDebtData debt) {
+        Entity e = Bukkit.getEntity(victimUid);
+        if (!(e instanceof LivingEntity victim) || victim.isDead()) return;
+        double total = debt.accumulated * 1.15;
+        if (victim instanceof Player) total = Math.min(30.0, total);
+        Player caster = Bukkit.getPlayer(debt.casterUuid);
+        applyTrueDamageSafe(caster, victim, total);
+        victim.getWorld().spawnParticle(Particle.EXPLOSION, victim.getLocation().add(0, 1.0, 0), 2);
+        victim.getWorld().playSound(victim.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+    }
+
+    private void triggerMeteorChain(Player caster, LivingEntity target) {
+        long now = System.currentTimeMillis();
+        UUID cUid = caster.getUniqueId();
+        UUID tUid = target.getUniqueId();
+        PendingChainHit prev = pendingChainHits.get(cUid);
+        if (prev == null || now > prev.expireAt || prev.firstTargetUuid.equals(tUid)) {
+            pendingChainHits.put(cUid, new PendingChainHit(tUid, now + 6_000L));
+            caster.sendActionBar(Component.text("✦ [Dây Xích Sao Băng] Chờ mục tiêu thứ 2 (6s)!", NamedTextColor.YELLOW));
+        } else {
+            pendingChainHits.remove(cUid);
+            activeMeteorChains.add(new MeteorChainLink(prev.firstTargetUuid, tUid, now + 7_000L));
+            caster.playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.9f, 1.8f);
+            caster.sendActionBar(Component.text("✦ [Dây Xích Sao Băng] Đã nối xích 2 mục tiêu (7s)!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        }
+    }
+
+    private void triggerParasiteMount(Player caster, int level) {
+        LivingEntity target = findNearestEnemy(caster, 10.0);
+        if (target == null) {
+            caster.sendActionBar(Component.text("✖ Không có mục tiêu trong 10 block!", NamedTextColor.RED));
+            return;
+        }
+        target.addPassenger(caster);
+        parasiteHosts.put(caster.getUniqueId(), target.getUniqueId());
+        caster.sendActionBar(Component.text("☠ [Kí Sinh] Đang bám ký sinh hút máu!", NamedTextColor.DARK_PURPLE));
+        new BukkitRunnable() {
+            int ticks = 0;
+            @Override
+            public void run() {
+                ticks++;
+                if (!caster.isOnline() || caster.isDead() || !target.isValid() || target.isDead() || ticks > 4) {
+                    parasiteHosts.remove(caster.getUniqueId());
+                    cancel();
+                    return;
+                }
+                double drain = 1.5 + level * 0.5;
+                applyTrueDamageSafe(caster, target, drain);
+                target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 30, 0));
+                target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 0));
+                AttributeInstance attr = caster.getAttribute(Attribute.MAX_HEALTH);
+                double maxHp = attr != null ? attr.getValue() : 20.0;
+                caster.setHealth(Math.min(maxHp, caster.getHealth() + drain));
+                target.getWorld().spawnParticle(Particle.HEART, caster.getLocation().add(0, 1.2, 0), 3, 0.2, 0.2, 0.2, 0);
+            }
+        }.runTaskTimer(plugin, 20L, 20L);
+    }
+
+    private void triggerWolfSoulPack(Player caster, int level) {
+        World w = caster.getWorld();
+        LivingEntity target = findNearestEnemy(caster, 16.0);
+        int count = 2 + level;
+        w.playSound(caster.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.8f);
+        List<UUID> spawned = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Location loc = caster.getLocation().clone().add(ThreadLocalRandom.current().nextDouble(-1.5, 1.5), 0.2, ThreadLocalRandom.current().nextDouble(-1.5, 1.5));
+            Wolf wolf = (Wolf) w.spawnEntity(loc, EntityType.WOLF);
+            wolf.setTamed(true);
+            wolf.setOwner(caster);
+            wolf.setCollarColor(DyeColor.CYAN);
+            wolf.customName(Component.text("Lang Hồn", NamedTextColor.AQUA));
+            wolf.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 300, 1));
+            wolf.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 300, 1));
+            wolf.getPersistentDataContainer().set(spiritWolfKey, PersistentDataType.STRING, caster.getUniqueId().toString());
+            if (target != null) wolf.setTarget(target);
+            spiritWolves.add(wolf.getUniqueId());
+            spawned.add(wolf.getUniqueId());
+        }
+        caster.sendActionBar(Component.text("✦ [Lang Hồn] Triệu hồi " + count + " sói tinh linh (15s)!", NamedTextColor.AQUA));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (UUID u : spawned) {
+                spiritWolves.remove(u);
+                Entity e = Bukkit.getEntity(u);
+                if (e != null) e.remove();
+            }
+        }, 300L);
+    }
+
+    private void triggerGravityFlip(Player caster, LivingEntity target, int level) {
+        UUID tUid = target.getUniqueId();
+        if (gravityFlipActive.contains(tUid)) return;
+        gravityFlipActive.add(tUid);
+        target.setVelocity(new Vector(0, 0.85, 0));
+        if (target instanceof Player tp) {
+            tp.setCooldown(Material.SHIELD, 60);
+            tp.sendActionBar(Component.text("✖ [Đảo Lộn Trọng Lực] Bị khóa khiên 3s!", NamedTextColor.LIGHT_PURPLE));
+        }
+        caster.sendActionBar(Component.text("✦ [Đảo Lộn Trọng Lực] Hất bổng & kéo sầm!", NamedTextColor.LIGHT_PURPLE));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (target.isValid() && !target.isDead()) {
+                target.setVelocity(new Vector(0, -1.5, 0));
+                double slamDmg = 3.0 + level * 1.5;
+                applyTrueDamageSafe(caster, target, slamDmg);
+                target.getWorld().playSound(target.getLocation(), Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.0f, 1.0f);
+            }
+            gravityFlipActive.remove(tUid);
+        }, 30L);
+    }
+
+    private void triggerEternalPrison(Player caster, int level) {
+        LivingEntity target = findNearestEnemy(caster, 12.0);
+        if (target == null) {
+            caster.sendActionBar(Component.text("✖ Không tìm thấy mục tiêu trong 12 block!", NamedTextColor.RED));
+            return;
+        }
+        long durMs = (4L + level) * 1_000L;
+        Location center = target.getLocation().clone();
+        activePrisons.put(target.getUniqueId(), new PrisonTrap(center, 2.2, System.currentTimeMillis() + durMs));
+        center.getWorld().playSound(center, Sound.BLOCK_BEACON_DEACTIVATE, 1.2f, 0.6f);
+        caster.sendActionBar(Component.text("⛓ [Ngục Tù Vĩnh Hằng] Giam giữ " + (4 + level) + "s!", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD));
+    }
+
+    private void triggerMedusaGaze(Player caster, int level) {
+        medusaAuraUntil.put(caster.getUniqueId(), System.currentTimeMillis() + 4_000L);
+        caster.getWorld().playSound(caster.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 0.5f);
+        caster.sendActionBar(Component.text("◈ [Ánh Mắt Medusa] Bật 4s — kẻ nhìn thẳng sẽ hóa đá!", NamedTextColor.GREEN, TextDecoration.BOLD));
+    }
+
+    private void triggerSilenceZone(Player caster, int level) {
+        activeSilenceZones.add(new SilenceZone(caster.getLocation().clone(), 7.0, System.currentTimeMillis() + 6_000L));
+        caster.getWorld().playSound(caster.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 1.2f, 1.0f);
+        caster.sendActionBar(Component.text("🔇 [Vùng Tĩnh Lặng] Khóa kỹ năng bán kính 7 block (6s)!", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+    }
+
+    private void triggerMirrorSkill(Player caster) {
+        CopiedSkillData data = copiedSkills.remove(caster.getUniqueId());
+        if (data == null || System.currentTimeMillis() > data.expireAt) {
+            caster.sendActionBar(Component.text("✖ Chưa ghi nhớ kỹ năng nào để sao chép!", NamedTextColor.GRAY));
+            return;
+        }
+        CustomEnchant ce = getEnchant(data.enchantId);
+        if (ce == null) return;
+        if (isForbiddenEnchant(ce.getId())) {
+            caster.setHealth(Math.max(1.0, caster.getHealth() * 0.60));
+            caster.sendActionBar(Component.text("⚠ [Sao Chép Cấm Kỵ] Mất 40% HP hiện tại!", NamedTextColor.DARK_RED));
+        }
+        LivingEntity target = findNearestEnemy(caster, 16.0);
+        executeActions(caster, target, caster.getInventory().getItemInMainHand(), ce, Math.max(1, data.level), 6.0);
+        caster.sendActionBar(Component.text("✦ [Sao Chép Bóng Ma] Tái hiện: " + ce.getDisplayName() + "!", NamedTextColor.LIGHT_PURPLE));
+    }
+
+    private void triggerTimeParadox(Player caster) {
+        UUID uid = caster.getUniqueId();
+        TimeAnchorData existing = timeAnchors.get(uid);
+        if (existing != null && System.currentTimeMillis() <= existing.expireAt) {
+            triggerTimeRewind(caster);
+            return;
+        }
+        timeAnchors.put(uid, new TimeAnchorData(caster.getLocation().clone(), caster.getHealth(), System.currentTimeMillis() + 5_000L));
+        caster.playSound(caster.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 1.0f, 1.4f);
+        caster.sendActionBar(Component.text("⌛ [Nghịch Lý Thời Gian] Đã lưu điểm neo (5s)!", NamedTextColor.AQUA));
+    }
+
+    private void triggerTimeRewind(Player caster) {
+        TimeAnchorData anchor = timeAnchors.remove(caster.getUniqueId());
+        if (anchor == null) return;
+        double lost = Math.max(0.0, anchor.health - caster.getHealth());
+        caster.teleport(anchor.loc);
+        AttributeInstance attr = caster.getAttribute(Attribute.MAX_HEALTH);
+        double maxHp = attr != null ? attr.getValue() : 20.0;
+        caster.setHealth(Math.min(maxHp, caster.getHealth() + lost * 0.50));
+        caster.getWorld().spawnParticle(Particle.PORTAL, anchor.loc.clone().add(0, 1.0, 0), 25, 0.5, 0.6, 0.5, 0.2);
+        caster.playSound(anchor.loc, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.5f);
+        caster.sendActionBar(Component.text("⌛ [Nghịch Lý Thời Gian] Tua ngược & hồi 50% máu đã mất!", NamedTextColor.GOLD, TextDecoration.BOLD));
+    }
+
+    private void triggerArbiterScale(Player caster) {
+        LivingEntity target = findNearestEnemy(caster, 12.0);
+        if (target == null) {
+            caster.sendActionBar(Component.text("✖ Không có mục tiêu trong 12 block!", NamedTextColor.RED));
+            return;
+        }
+        double avg = (caster.getHealth() + target.getHealth()) / 2.0;
+        AttributeInstance cAttr = caster.getAttribute(Attribute.MAX_HEALTH);
+        double cMax = cAttr != null ? cAttr.getValue() : 20.0;
+        AttributeInstance tAttr = target.getAttribute(Attribute.MAX_HEALTH);
+        double tMax = tAttr != null ? tAttr.getValue() : 20.0;
+        double tFloor = Math.max(1.0, target.getHealth() - tMax * 0.50);
+        double newTargetHp = Math.min(tMax, Math.max(tFloor, avg));
+        double newCasterHp = Math.min(cMax, Math.max(1.0, avg));
+
+        caster.setHealth(newCasterHp);
+        target.setHealth(newTargetHp);
+        caster.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, 1));
+        target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, 1));
+        caster.getWorld().playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 1.0f, 1.2f);
+        caster.sendActionBar(Component.text("⚖ [Cán Cân Trọng Tài] Đã cân bằng sinh lực!", NamedTextColor.YELLOW, TextDecoration.BOLD));
+    }
+
+    private void tickDot2States() {
+        long now = System.currentTimeMillis();
+
+        activeSilenceZones.removeIf(z -> {
+            if (now > z.expireAt) return true;
+            z.center.getWorld().spawnParticle(Particle.SQUID_INK, z.center.clone().add(0, 1.0, 0), 10, z.radius * 0.4, 0.5, z.radius * 0.4, 0.02);
+            return false;
+        });
+
+        activeSonicSpheres.removeIf(s -> {
+            if (now > s.expireAt) return true;
+            s.center.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, s.center.clone().add(0, 1.0, 0), 12, s.radius * 0.4, 0.8, s.radius * 0.4, 0.02);
+            return false;
+        });
+
+        activeSwampTraps.removeIf(z -> {
+            if (now > z.expireAt) {
+                restoreSwampVisuals(z);
+                return true;
+            }
+            z.center.getWorld().spawnParticle(Particle.SQUID_INK, z.center.clone().add(0, 0.2, 0), 6, 1.5, 0.1, 1.5, 0.01);
+            return false;
+        });
+
+        activePrisons.entrySet().removeIf(entry -> {
+            PrisonTrap trap = entry.getValue();
+            Entity e = Bukkit.getEntity(entry.getKey());
+            if (now > trap.expireAt || !(e instanceof LivingEntity le) || le.isDead()) return true;
+            le.damage(2.0);
+            trap.center.getWorld().spawnParticle(Particle.PORTAL, trap.center.clone().add(0, 1.2, 0), 14, 1.1, 1.0, 1.1, 0.05);
+            return false;
+        });
+
+        activeMirrorClones.entrySet().removeIf(entry -> {
+            if (now > entry.getValue().expireAt) {
+                Entity e = Bukkit.getEntity(entry.getKey());
+                if (e != null) e.remove();
+                return true;
+            }
+            return false;
+        });
+
+        Iterator<Map.Entry<UUID, BloodDebtData>> debtIt = bloodDebts.entrySet().iterator();
+        while (debtIt.hasNext()) {
+            Map.Entry<UUID, BloodDebtData> entry = debtIt.next();
+            BloodDebtData d = entry.getValue();
+            Entity e = Bukkit.getEntity(entry.getKey());
+            boolean escaped = (e != null && e.getWorld().equals(d.startLoc.getWorld()) && e.getLocation().distanceSquared(d.startLoc) > 18.0 * 18.0);
+            if (now > d.expireAt || escaped) {
+                detonateBloodDebt(entry.getKey(), d);
+                debtIt.remove();
+            }
+        }
+
+        activeMeteorChains.removeIf(link -> {
+            if (now > link.expireAt) return true;
+            Entity ea = Bukkit.getEntity(link.a);
+            Entity eb = Bukkit.getEntity(link.b);
+            if (!(ea instanceof LivingEntity la) || !(eb instanceof LivingEntity lb) || la.isDead() || lb.isDead()) return true;
+            if (!la.getWorld().equals(lb.getWorld())) return true;
+            double dist = la.getLocation().distance(lb.getLocation());
+            if (dist > 6.0) {
+                Vector pullA = lb.getLocation().toVector().subtract(la.getLocation().toVector()).normalize().multiply(0.45).setY(0.15);
+                Vector pullB = la.getLocation().toVector().subtract(lb.getLocation().toVector()).normalize().multiply(0.45).setY(0.15);
+                la.setVelocity(pullA);
+                lb.setVelocity(pullB);
+            }
+            Location mid = la.getLocation().toVector().midpoint(lb.getLocation().toVector()).toLocation(la.getWorld()).add(0, 1.0, 0);
+            la.getWorld().spawnParticle(Particle.END_ROD, mid, 4, 0.3, 0.3, 0.3, 0.02);
+            return false;
+        });
+
+        for (Map.Entry<UUID, Long> entry : new ArrayList<>(medusaAuraUntil.entrySet())) {
+            if (now > entry.getValue()) {
+                medusaAuraUntil.remove(entry.getKey());
+                continue;
+            }
+            Player caster = Bukkit.getPlayer(entry.getKey());
+            if (caster == null || !caster.isOnline()) continue;
+            for (Entity near : caster.getNearbyEntities(10.0, 5.0, 10.0)) {
+                if (!(near instanceof LivingEntity enemy) || enemy.getUniqueId().equals(caster.getUniqueId())) continue;
+                Vector toCaster = caster.getEyeLocation().toVector().subtract(enemy.getEyeLocation().toVector()).normalize();
+                if (enemy.getLocation().getDirection().dot(toCaster) > 0.72) {
+                    petrifiedUntil.put(enemy.getUniqueId(), now + 2_500L);
+                    enemy.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 50, 2));
+                    enemy.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 50, 1));
+                    enemy.getWorld().spawnParticle(Particle.BLOCK, enemy.getLocation().add(0, 1.2, 0), 8, 0.3, 0.4, 0.3, 0.05, Material.STONE.createBlockData());
+                }
+            }
+        }
+
+        petrifiedUntil.entrySet().removeIf(e -> now > e.getValue());
+        timeAnchors.entrySet().removeIf(e -> now > e.getValue().expireAt);
+        pendingChainHits.entrySet().removeIf(e -> now > e.getValue().expireAt);
+        copiedSkills.entrySet().removeIf(e -> now > e.getValue().expireAt);
+    }
+
+    private LivingEntity findNearestEnemy(Player caster, double radius) {
+        LivingEntity best = null;
+        double bestDistSq = radius * radius;
+        for (Entity e : caster.getNearbyEntities(radius, radius * 0.6, radius)) {
+            if (!(e instanceof LivingEntity le) || le.getUniqueId().equals(caster.getUniqueId()) || le.isDead()) continue;
+            if (e instanceof ArmorStand) continue;
+            if (e instanceof Wolf wolf && wolf.getPersistentDataContainer().has(spiritWolfKey, PersistentDataType.STRING)) continue;
+            double dSq = e.getLocation().distanceSquared(caster.getLocation());
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = le;
+            }
+        }
+        return best;
+    }
+
+    private void applyTrueDamageSafe(Player actor, LivingEntity target, double amount) {
+        if (target == null || target.isDead() || amount <= 0) return;
+        UUID tUid = target.getUniqueId();
+        damageRecursionGuard.add(tUid);
+        if (actor != null) damageRecursionGuard.add(actor.getUniqueId());
+        try {
+            if (actor != null) {
+                target.damage(amount, actor);
+            } else {
+                target.damage(amount);
+            }
+        } finally {
+            damageRecursionGuard.remove(tUid);
+            if (actor != null) damageRecursionGuard.remove(actor.getUniqueId());
         }
     }
 }
