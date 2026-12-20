@@ -667,7 +667,7 @@ public class EnchantManager implements Listener {
         event.setCancelled(true);
 
         boolean forbidden = isForbiddenEnchant(id);
-        if (forbidden && !plugin.getForbiddenManager().canHoldForbidden(player, id)) {
+        if (forbidden && !player.isOp() && !player.hasPermission("enchantcraft.admin") && !plugin.getForbiddenManager().canHoldForbidden(player, id)) {
             player.sendMessage("§4§l[Cấm Kỵ] §cBạn không đủ tư cách hoặc đang sở hữu một tuyệt học Cấm Kỵ khác!");
             return;
         }
@@ -678,6 +678,27 @@ public class EnchantManager implements Listener {
         }
 
         Map<String, Integer> current = getItemEnchants(target);
+        // 1 trang bị chỉ được mang 1 sách kỹ năng — nếu ép đè sẽ hỏi xác nhận
+        boolean incomingIsSkill = isSkillEnchant(ce);
+        if (incomingIsSkill && !current.containsKey(id)) {
+            String existingSkillId = findExistingSkillId(current, id);
+            if (existingSkillId != null) {
+                String key = player.getUniqueId() + ":" + id + ":" + target.getType().name();
+                long nowMs = System.currentTimeMillis();
+                Long confirmUntil = pendingSkillReplace.get(key);
+                if (confirmUntil == null || nowMs > confirmUntil) {
+                    pendingSkillReplace.put(key, nowMs + 15_000L);
+                    CustomEnchant oldCe = getEnchant(existingSkillId);
+                    String oldName = (oldCe != null) ? oldCe.getDisplayName() : existingSkillId;
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 0.8f);
+                    player.sendMessage("§e⚠ Trang bị đã có kỹ năng §d" + oldName + "§e! §fBạn có muốn đổi sang §b" + ce.getDisplayName() + "§f không?");
+                    player.sendMessage("§7(Nhấp ép lại sách này lên trang bị trong vòng §a15 giây§7 để xác nhận đổi!)");
+                    return;
+                }
+                pendingSkillReplace.remove(key);
+                current.remove(existingSkillId);
+            }
+        }
         if (!current.containsKey(id) && current.size() >= MAX_CUSTOM_ENCHANTS) {
             player.sendMessage("§cTrang bị đã đạt giới hạn tối đa §e" + MAX_CUSTOM_ENCHANTS + " phù phép EnchantCraft§c!");
             return;
@@ -2909,7 +2930,8 @@ public class EnchantManager implements Listener {
         w.spawnParticle(Particle.CLOUD, startLoc.clone().add(0, 0.2, 0), 30, 0.6, 0.1, 0.6, 0.12);
         w.spawnParticle(Particle.EXPLOSION, startLoc.clone().add(0, 0.5, 0), 1, 0, 0, 0, 0);
         w.playSound(startLoc, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1.3f, 0.85f);
-        caster.sendActionBar(Component.text("⚡ [Bộc Phá] BẬT THẲNG 15 BLOCK — ĐANG QUÉT MỤC TIÊU!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        int bpBlocks = (level <= 1) ? 10 : (level == 2 ? 15 : 20);
+        caster.sendActionBar(Component.text("⚡ [Bộc Phá Lv." + level + "] BẬT THẲNG " + bpBlocks + " BLOCK — ĐANG QUÉT MỤC TIÊU!", NamedTextColor.GOLD, TextDecoration.BOLD));
 
         double resetChance = 0.30 + level * 0.10;
 
@@ -4182,4 +4204,27 @@ public class EnchantManager implements Listener {
             if (actor != null) damageRecursionGuard.remove(actor.getUniqueId());
         }
     }
+
+    // === V2.0.1: Xác nhận đổi sách kỹ năng (1 trang bị = 1 kỹ năng) ===
+    private final java.util.Map<String, Long> pendingSkillReplace = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public boolean isSkillEnchant(CustomEnchant ce) {
+        if (ce == null) return false;
+        String t = ce.getTriggerType();
+        if (t == null) return false;
+        String up = t.toUpperCase(java.util.Locale.ROOT);
+        return up.equals("INTERACT") || up.equals("SHIFT_RIGHT_CLICK") || up.equals("RIGHT_CLICK") || isForbiddenEnchant(ce.getId());
+    }
+
+    private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
+        for (String existingId : current.keySet()) {
+            if (existingId.equalsIgnoreCase(excludeId)) continue;
+            CustomEnchant existingCe = getEnchant(existingId);
+            if (isSkillEnchant(existingCe)) {
+                return existingId;
+            }
+        }
+        return null;
+    }
+
 }
