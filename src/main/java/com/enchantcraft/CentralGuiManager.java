@@ -20,7 +20,6 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.lang.reflect.Method;
 import java.util.*;
 
 public class CentralGuiManager implements CommandExecutor, Listener {
@@ -220,7 +219,7 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             if (entry.isArmorSet()) {
                 for (ComboItemSpec spec : entry.items()) {
                     lore.add("§b▸ " + formatMaterialShort(spec.material()) + " §7(" + spec.enchants().size() + " sách):");
-                    lore.add("  §f" + formatEnchantList(spec.enchants()));
+                    lore.add(" §f" + formatEnchantList(spec.enchants()));
                 }
             } else {
                 ComboItemSpec spec = entry.items().get(0);
@@ -354,17 +353,19 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             return;
         }
 
-        // Chuột phải: nhận thẳng trang bị kèm FULL VANILLA MAX CẤP + phù phép EC
+        // Chuột phải: nhận thẳng trang bị kèm FULL VANILLA MAX CẤP + phù phép EC (gọi trực tiếp EnchantManager.applyEnchant)
         int customAttached = 0;
-        int customPendingBatch2 = 0;
+        List<String> missingIds = new ArrayList<>();
         for (ComboItemSpec spec : entry.items()) {
             ItemStack item = createVanillaMaxItem(spec.material(), spec.displayName());
-            boolean ok = applyCustomEnchantsHook(item, spec.enchants());
-            if (ok) {
-                customAttached += spec.enchants().size();
-            } else {
-                appendPendingPreviewLore(item, spec.enchants());
-                customPendingBatch2 += spec.enchants().size();
+            for (Map.Entry<String, Integer> e : spec.enchants().entrySet()) {
+                if (plugin.getEnchantManager().applyEnchant(item, e.getKey(), e.getValue())) {
+                    customAttached++;
+                } else {
+                    if (!missingIds.contains(e.getKey())) {
+                        missingIds.add(e.getKey());
+                    }
+                }
             }
             giveItemOrDrop(player, item);
         }
@@ -376,9 +377,9 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         }
 
         player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1.2f);
-        player.sendMessage("§a✔ Đã nhận " + entry.displayName() + " §a(kèm full phù phép Vanilla max cấp)!");
-        if (customPendingBatch2 > 0 && customAttached == 0) {
-            player.sendMessage("§eℹ Đã gắn sẵn toàn bộ Vanilla max cấp & danh sách sách. Gắn PDC trực tiếp sẽ nối hoàn chỉnh ở Đợt 2 sau khi bạn gửi EnchantManager.java (hiện bạn có thể Shift+Chuột phải lấy sách rời để ép ngay).");
+        player.sendMessage("§a✔ Đã nhận " + entry.displayName() + " §a(đã gắn §e" + customAttached + " §aphù phép EC + full Vanilla max cấp)!");
+        if (!missingIds.isEmpty()) {
+            player.sendMessage("§e⚠ Các ID chưa có trong enchants.yml: §7" + String.join(", ", missingIds));
         }
     }
 
@@ -467,46 +468,6 @@ public class CentralGuiManager implements CommandExecutor, Listener {
         if (ench != null) {
             meta.addEnchant(ench, level, false);
         }
-    }
-
-    /**
-     * Hook an toàn cho Đợt 1 trước khi nhận EnchantManager.java (Đợt 2 sẽ gọi thẳng hàm PDC chuẩn).
-     */
-    private boolean applyCustomEnchantsHook(ItemStack item, Map<String, Integer> enchants) {
-        EnchantManager em = plugin.getEnchantManager();
-        String[] candidates = {"addEnchant", "applyEnchant", "addCustomEnchant", "applyEnchantToItem", "setEnchantLevel"};
-        Method found = null;
-        for (String name : candidates) {
-            try {
-                found = em.getClass().getMethod(name, ItemStack.class, String.class, int.class);
-                break;
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        if (found == null) return false;
-
-        try {
-            for (Map.Entry<String, Integer> e : enchants.entrySet()) {
-                found.invoke(em, item, e.getKey(), e.getValue());
-            }
-            return true;
-        } catch (Exception ex) {
-            plugin.getLogger().warning("Khong the gan phu phep EC qua hook: " + ex.getMessage());
-            return false;
-        }
-    }
-
-    private void appendPendingPreviewLore(ItemStack item, Map<String, Integer> enchants) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) return;
-        List<String> lore = meta.hasLore() && meta.getLore() != null ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
-        lore.add("§8§m------------------------");
-        lore.add("§6§l[EC v2.0 - Danh sách sách]:");
-        for (Map.Entry<String, Integer> e : enchants.entrySet()) {
-            lore.add("§7• " + formatEnchantName(e.getKey()) + " §fCấp " + e.getValue());
-        }
-        meta.setLore(lore);
-        item.setItemMeta(meta);
     }
 
     private List<ComboEntry> buildComboEntries() {
