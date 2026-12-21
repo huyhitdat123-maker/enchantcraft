@@ -2112,28 +2112,32 @@ public class EnchantManager implements Listener {
                 }
                 case "CLEAVE" -> {
                     double rad = parseDouble(parts[1], 3.5) + (level - 1) * 0.5;
-                    double dmg = parseDouble(parts[2], 4.0) + (level - 1) * 1.5;
-                    for (Entity e : actor.getNearbyEntities(rad, 2.5, rad)) {
-                        if (e instanceof LivingEntity le && le != actor && le != target && !(le instanceof ArmorStand)) {
-                            dealTrueDamage(actor, le, dmg);
-                        }
-                    }
-                }
-                case "SAFE_EXPLODE" -> {
-                    Location loc = target != null ? target.getLocation() : actor.getLocation();
-                    double rad = parseDouble(parts[1], 2.5) + (level - 1) * 0.4;
-                    double dmg = parseDouble(parts[2], 4.0) + (level - 1) * 1.5;
-                    loc.getWorld().spawnParticle(Particle.EXPLOSION, loc, 2);
-                    loc.getWorld().playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.2f);
-                    for (Entity e : loc.getWorld().getNearbyEntities(loc, rad, rad, rad)) {
-                        if (e instanceof LivingEntity le && le != actor && !(le instanceof ArmorStand)) {
-private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
+// === V2.0.1: Xác nhận đổi sách kỹ năng (1 trang bị = 1 kỹ năng) ===
+    private final java.util.Map<String, Long> pendingSkillReplace = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public boolean isSkillEnchant(CustomEnchant ce) {
+        if (ce == null) return false;
+        String t = ce.getTrigger();
+        if (t == null) return false;
+        String up = t.toUpperCase(java.util.Locale.ROOT);
+        return ce.isActiveSkill()
+                || up.equals("INTERACT")
+                || up.equals("SHIFT_RIGHT_CLICK")
+                || up.equals("RIGHT_CLICK")
+                || isForbiddenEnchant(ce.getId());
+    }
+
+    private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
         for (String existingId : current.keySet()) {
             if (existingId.equalsIgnoreCase(excludeId)) continue;
             CustomEnchant existingCe = getEnchant(existingId);
             if (isSkillEnchant(existingCe)) {
                 return existingId;
             }
+        }
+        return null;
+    }
+}
         }
         return null;
     }
