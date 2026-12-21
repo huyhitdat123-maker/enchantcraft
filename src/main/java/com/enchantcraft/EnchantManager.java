@@ -2127,4 +2127,14 @@ public class EnchantManager implements Listener {
                     loc.getWorld().playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.2f);
                     for (Entity e : loc.getWorld().getNearbyEntities(loc, rad, rad, rad)) {
                         if (e instanceof LivingEntity le && le != actor && !(le instanceof ArmorStand)) {
-                            dealTrueDamage(actor, le, dmg);
+private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
+        for (String existingId : current.keySet()) {
+            if (existingId.equalsIgnoreCase(excludeId)) continue;
+            CustomEnchant existingCe = getEnchant(existingId);
+            if (isSkillEnchant(existingCe)) {
+                return existingId;
+            }
+        }
+        return null;
+    }
+}
