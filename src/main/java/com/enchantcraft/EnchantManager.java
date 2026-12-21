@@ -2138,7 +2138,3 @@ public class EnchantManager implements Listener {
         return null;
     }
 }
-        }
-        return null;
-    }
-}
