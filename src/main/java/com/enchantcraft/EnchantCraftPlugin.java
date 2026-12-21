@@ -39,6 +39,7 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         // 1. Khởi tạo các Manager cốt lõi
         this.forbiddenManager = new ForbiddenManager(this);
         this.enchantManager = new EnchantManager(this);
+        this.enchantManager.loadEnchants();
         this.centralGuiManager = new CentralGuiManager(this);
 
         // 2. Khởi tạo listener chiến đấu & công cụ
@@ -72,6 +73,9 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
     @Override
     public void onDisable() {
+        if (enchantManager != null) {
+            enchantManager.cleanupOnDisable();
+        }
         if (centralGuiManager != null) {
             centralGuiManager.clearComboUnlocks();
         }
@@ -92,7 +96,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     private void saveResourceIfMissing(String resourceName) {
         File file = new File(getDataFolder(), resourceName);
         if (!file.exists()) {
-            saveResource(resourceName, false);
+            try {
+                saveResource(resourceName, false);
+            } catch (IllegalArgumentException e) {
+                getLogger().warning("Chua tim thay file resource " + resourceName + " trong JAR: " + e.getMessage());
+            }
         }
     }
 
@@ -277,8 +285,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
                 case "status", "check" -> {
                     boolean active = centralGuiManager.isComboUnlocked(player.getUniqueId());
                     sender.sendMessage(Component.text(active
-                            ? "Trạng thái /setecmokhoa: ĐANG MỞ (chuột phải trong Combo Đề Xuất để lấy trực tiếp)."
-                            : "Trạng thái /setecmokhoa: ĐANG KHÓA (gõ /setecmokhoa để mở).",
+                                    ? "Trạng thái /setecmokhoa: ĐANG MỞ (chuột phải trong Combo Đề Xuất để lấy trực tiếp)."
+                                    : "Trạng thái /setecmokhoa: ĐANG KHÓA (gõ /setecmokhoa để mở).",
                             active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
                 }
                 default -> sender.sendMessage(Component.text("Sử dụng: /setecmokhoa [on | off | status]", NamedTextColor.YELLOW));
