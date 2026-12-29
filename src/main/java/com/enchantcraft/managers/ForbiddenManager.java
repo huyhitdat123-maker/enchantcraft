@@ -58,6 +58,38 @@ public class ForbiddenManager implements Listener {
     private final Set<UUID> rampagingPlayers = new HashSet<>();
 
     private final File dataFile;
+    private final Map<String, Long> generations = new HashMap<>();
+    private boolean dataLoaded;
+
+    private org.bukkit.NamespacedKey generationKey() {
+        return new org.bukkit.NamespacedKey(plugin, "forbidden_generation");
+    }
+
+    public boolean isCurrent(ItemStack item, String id) {
+        if (!isForbidden(id)) return true;
+        if (item == null || !item.hasItemMeta()) return false;
+        long token = item.getItemMeta().getPersistentDataContainer().getOrDefault(generationKey(), org.bukkit.persistence.PersistentDataType.LONG, 0L);
+        return token == generations.getOrDefault(id, 0L);
+    }
+
+    public void stamp(org.bukkit.inventory.meta.ItemMeta meta, String id) {
+        if (isForbidden(id)) meta.getPersistentDataContainer().set(generationKey(), org.bukkit.persistence.PersistentDataType.LONG, generations.getOrDefault(id, 0L));
+    }
+
+    public boolean tryIssue(Player player, String id) {
+        if (!dataLoaded || player == null || !isForbidden(id)) return false;
+        String key = id.toLowerCase(Locale.ROOT);
+        if (isAlreadyClaimed(key) || getPlayerForbidden(player.getUniqueId()) != null) return false;
+        claimedForbidden.put(key, player.getUniqueId());
+        try {
+            saveData();
+            return true;
+        } catch (RuntimeException ex) {
+            claimedForbidden.remove(key);
+            plugin.getLogger().severe(ex.getMessage());
+            return false;
+        }
+    }
 
     private static class AdaptationState {
         final Map<String, Integer> stacksBySource = new HashMap<>();
@@ -132,8 +164,8 @@ public class ForbiddenManager implements Listener {
         String key = enchantId.toLowerCase(Locale.ROOT);
         if (!FORBIDDEN_IDS.contains(key)) return;
 
-        claimedForbidden.put(key, player.getUniqueId());
-        saveData();
+        if (player.getUniqueId().equals(getOwner(key))) return;
+        tryIssue(player, key);
     }
 
     public void releaseForbidden(String enchantId) {
@@ -144,31 +176,24 @@ public class ForbiddenManager implements Listener {
         if (enchantId == null) return;
         String key = enchantId.toLowerCase(Locale.ROOT);
         UUID owner = claimedForbidden.get(key);
-        if (owner == null || player == null || owner.equals(player.getUniqueId()) || player.isOp()) {
-            if (claimedForbidden.remove(key) != null) {
-                saveData();
-            }
-        }
+        if (owner != null && player != null && owner.equals(player.getUniqueId())) release(key);
     }
 
     public void releaseForbidden(UUID playerUuid, String enchantId) {
         if (enchantId == null) return;
         String key = enchantId.toLowerCase(Locale.ROOT);
         UUID owner = claimedForbidden.get(key);
-        if (owner == null || playerUuid == null || owner.equals(playerUuid)) {
-            if (claimedForbidden.remove(key) != null) {
-                saveData();
-            }
-        }
+        if (owner != null && owner.equals(playerUuid)) release(key);
     }
 
     public boolean release(String enchantId) {
         if (enchantId == null) return false;
-        if (claimedForbidden.remove(enchantId.toLowerCase(Locale.ROOT)) != null) {
-            saveData();
-            return true;
-        }
-        return false;
+        String key = enchantId.toLowerCase(Locale.ROOT);
+        if (!isForbidden(key)) return false;
+        boolean existed = claimedForbidden.remove(key) != null;
+        generations.merge(key, 1L, Long::sum);
+        saveData();
+        return existed;
     }
 
     public boolean releaseOwner(String enchantId) {
@@ -195,8 +220,8 @@ public class ForbiddenManager implements Listener {
 
     public void releasePlayerForbidden(UUID playerUuid) {
         if (playerUuid == null) return;
-        if (claimedForbidden.entrySet().removeIf(entry -> playerUuid.equals(entry.getValue()))) {
-            saveData();
+        for (String id : new HashSet<>(claimedForbidden.keySet())) {
+            if (playerUuid.equals(claimedForbidden.get(id))) release(id);
         }
     }
 
@@ -205,6 +230,7 @@ public class ForbiddenManager implements Listener {
     }
 
     public void resetAllForbidden() {
+        for (String id : FORBIDDEN_IDS) generations.merge(id, 1L, Long::sum);
         claimedForbidden.clear();
         adaptationStates.clear();
         rampagingPlayers.clear();
@@ -370,7 +396,7 @@ public class ForbiddenManager implements Listener {
         String forbiddenId = plugin.getEnchantManager().getForbiddenKeyOnItem(stack);
         if (forbiddenId == null) return;
 
-        if (!player.isOp() && !player.hasPermission("enchantcraft.admin") && !canHoldForbidden(player, forbiddenId)) {
+        if (!isCurrent(stack, forbiddenId) || !canHoldForbidden(player, forbiddenId)) {
             event.setCancelled(true);
             player.sendActionBar(Component.text("✖ Bạn không thể nhặt vật phẩm chứa Cấm Kỵ này!", NamedTextColor.RED));
             return;
@@ -390,7 +416,7 @@ public class ForbiddenManager implements Listener {
         String forbiddenId = plugin.getEnchantManager().getForbiddenKeyOnItem(clicked);
         if (forbiddenId == null) return;
 
-        if (!player.isOp() && !player.hasPermission("enchantcraft.admin") && !canHoldForbidden(player, forbiddenId)) {
+        if (!isCurrent(clicked, forbiddenId) || !canHoldForbidden(player, forbiddenId)) {
             event.setCancelled(true);
             player.sendMessage("§4§l[Cấm Kỵ] §cBạn không đủ tư cách hoặc đã sở hữu một tuyệt học Cấm Kỵ khác!");
             return;
@@ -418,24 +444,28 @@ public class ForbiddenManager implements Listener {
     }
 
     public void loadData() {
-        claimedForbidden.clear();
-        if (!dataFile.exists()) return;
-
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(dataFile);
-        ConfigurationSection sec = cfg.getConfigurationSection("claimed");
-        if (sec == null) return;
-
-        for (String key : sec.getKeys(false)) {
-            String rawUuid = sec.getString(key);
-            if (rawUuid == null || rawUuid.isEmpty()) continue;
-            try {
-                claimedForbidden.put(key.toLowerCase(Locale.ROOT), UUID.fromString(rawUuid));
-            } catch (IllegalArgumentException ignored) {
+        Map<String, UUID> loaded = new HashMap<>();
+        Map<String, Long> tokens = new HashMap<>();
+        if (dataFile.exists()) {
+            YamlConfiguration cfg = com.enchantcraft.Catalog150.read(dataFile);
+            ConfigurationSection sec = cfg.getConfigurationSection("claimed");
+            if (sec != null) for (String key : sec.getKeys(false)) {
+                if (!isForbidden(key)) throw new IllegalStateException("ID Cấm Kỵ không hợp lệ: " + key);
+                UUID uid = UUID.fromString(sec.getString(key, ""));
+                if (loaded.containsValue(uid)) throw new IllegalStateException("Một người đang sở hữu nhiều Cấm Kỵ: " + uid);
+                loaded.put(key.toLowerCase(Locale.ROOT), uid);
             }
+            for (String id : FORBIDDEN_IDS) tokens.put(id, cfg.getLong("generations." + id, 0));
         }
+        claimedForbidden.clear();
+        claimedForbidden.putAll(loaded);
+        generations.clear();
+        generations.putAll(tokens);
+        dataLoaded = true;
     }
 
     public void saveData() {
+        if (!dataLoaded) return;
         try {
             if (!plugin.getDataFolder().exists()) {
                 plugin.getDataFolder().mkdirs();
@@ -444,9 +474,10 @@ public class ForbiddenManager implements Listener {
             for (Map.Entry<String, UUID> entry : claimedForbidden.entrySet()) {
                 cfg.set("claimed." + entry.getKey(), entry.getValue().toString());
             }
-            cfg.save(dataFile);
+            for (String id : FORBIDDEN_IDS) cfg.set("generations." + id, generations.getOrDefault(id, 0L));
+            com.enchantcraft.Catalog150.saveAtomic(cfg, dataFile);
         } catch (IOException e) {
-            plugin.getLogger().warning("Khong the luu file forbidden_owners.yml: " + e.getMessage());
+            throw new IllegalStateException("Không lưu được forbidden_owners.yml", e);
         }
     }
 }
