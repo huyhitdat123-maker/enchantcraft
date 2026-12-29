@@ -43,7 +43,11 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class EnchantManager implements Listener {
+public class EnchantManager extends RestoredEffects implements Listener {
+
+    public final Expansion150 extra;
+    private final Map<String, Map<UUID, Long>> externalClocks = new HashMap<>();
+    private final Map<UUID, Long> skillProtection = new HashMap<>();
 
     private final EnchantCraftPlugin plugin;
     private final Map<String, CustomEnchant> enchants = new LinkedHashMap<>();
@@ -60,7 +64,7 @@ public class EnchantManager implements Listener {
 
     private final Set<UUID> activeClouds = new HashSet<>();
     private final Set<UUID> noFallTemp = new HashSet<>();
-    private final Set<UUID> veinMiningLock = new HashSet<>();
+    // veinMiningLock được quản lý bởi RestoredEffects.
     private final Set<UUID> damageRecursionGuard = new HashSet<>();
 
     // Định Thân Thuật
@@ -294,7 +298,9 @@ public class EnchantManager implements Listener {
     }
 
     public EnchantManager(EnchantCraftPlugin plugin) {
+        super(plugin);
         this.plugin = plugin;
+        this.extra = new Expansion150(plugin, this);
         this.bookDataKey = new NamespacedKey(plugin, "ec_book_data");
         this.itemEnchantsKey = new NamespacedKey(plugin, "ec_item_enchants");
         this.skillProjectileKey = new NamespacedKey(plugin, "ec_skill_proj");
@@ -313,16 +319,18 @@ public class EnchantManager implements Listener {
     }
 
     public void loadEnchants() {
-        enchants.clear();
-        randomTiers.clear();
-        enchantToTierMap.clear();
+        // Chỉ xóa danh mục đang chạy sau khi xác thực thành công.
 
         File file = new File(plugin.getDataFolder(), "enchants.yml");
         if (!file.exists()) {
             plugin.getLogger().warning("Khong tim thay enchants.yml trong thu muc plugin!");
             return;
         }
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration cfg = Catalog150.read(file);
+        Catalog150.validate(cfg);
+        enchants.clear();
+        randomTiers.clear();
+        enchantToTierMap.clear();
 
         ConfigurationSection enchSec = cfg.getConfigurationSection("enchants");
         if (enchSec != null) {
@@ -407,7 +415,7 @@ public class EnchantManager implements Listener {
     }
 
     public Collection<CustomEnchant> getAllEnchants() {
-        return enchants.values();
+        return Collections.unmodifiableCollection(enchants.values());
     }
 
     public boolean isForbiddenEnchant(String id) {
@@ -452,7 +460,10 @@ public class EnchantManager implements Listener {
         if (book == null || book.getType() != Material.ENCHANTED_BOOK || !book.hasItemMeta()) return null;
         String raw = book.getItemMeta().getPersistentDataContainer().get(bookDataKey, PersistentDataType.STRING);
         if (raw == null || !raw.contains(":")) return null;
-        return raw.split(":");
+        String[] tokens = raw.split(":");
+        if (tokens.length != 2 || getEnchant(tokens[0]) == null) return null;
+        if (!plugin.getForbiddenManager().isCurrent(book, tokens[0])) return null;
+        return tokens;
     }
 
     public boolean isInLifeDeathArena(UUID playerUuid) {
@@ -463,6 +474,11 @@ public class EnchantManager implements Listener {
     }
 
     public void cleanupOnDisable() {
+        extra.cleanup();
+        hits.clear();
+        cooldowns.clear();
+        externalClocks.clear();
+        skillProtection.clear();
         for (UUID uuid : new HashSet<>(activeClouds)) {
             Player p = Bukkit.getPlayer(uuid);
             if (p != null && p.isOnline() && p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) {
@@ -561,6 +577,7 @@ public class EnchantManager implements Listener {
             }
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
             meta.getPersistentDataContainer().set(bookDataKey, PersistentDataType.STRING, ce.getId() + ":" + safeLevel);
+            if (forbidden) plugin.getForbiddenManager().stamp(meta, ce.getId());
             book.setItemMeta(meta);
         }
         return book;
@@ -577,6 +594,7 @@ public class EnchantManager implements Listener {
         int safeLevel = Math.min(ce.getMaxLevel(), Math.max(1, level));
         Map<String, Integer> map = getItemEnchants(item);
         map.put(ce.getId(), safeLevel);
+        if (!validSet(item.getType(), map)) return false;
         saveItemEnchants(item, map);
         return true;
     }
@@ -589,7 +607,11 @@ public class EnchantManager implements Listener {
         for (String pair : raw.split(";")) {
             String[] parts = pair.split(":");
             if (parts.length == 2) {
-                map.put(parts[0].trim().toLowerCase(Locale.ROOT), parseInt(parts[1].trim(), 1));
+                String id = parts[0].trim().toLowerCase(Locale.ROOT);
+                if (!plugin.getForbiddenManager().isCurrent(item, id)) continue;
+                CustomEnchant c = getEnchant(id);
+                int lv = parseInt(parts[1].trim(), 1);
+                if (c != null && lv > 0) map.put(id, Math.min(lv, c.getMaxLevel()));
             }
         }
         return map;
@@ -632,6 +654,7 @@ public class EnchantManager implements Listener {
             CustomEnchant ce = getEnchant(e.getKey());
             if (ce != null) {
                 if (isForbiddenEnchant(ce.getId())) {
+                    plugin.getForbiddenManager().stamp(meta, ce.getId());
                     lore.add("§4[Cấm Kỵ] §c§l" + ce.getDisplayName() + " " + toRoman(e.getValue()));
                 } else {
                     lore.add("§7[EC] §d" + ce.getDisplayName() + " " + toRoman(e.getValue()));
@@ -640,10 +663,7 @@ public class EnchantManager implements Listener {
         }
         meta.setLore(lore);
 
-        if (!map.isEmpty() && meta.getEnchants().isEmpty()) {
-            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-        }
+        if (meta.getEnchants().isEmpty()) meta.setEnchantmentGlintOverride(map.isEmpty() ? null : Boolean.TRUE);
 
         if (map.containsKey("kiem_than")) {
             meta.setUnbreakable(true);
@@ -678,8 +698,9 @@ public class EnchantManager implements Listener {
     // ÉP SÁCH TRỰC TIẾP TRONG TÚI ĐỒ (KÉO THẢ CHUỘT PHẢI)
     // =========================================================================
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onApplyBookInInventory(InventoryClickEvent event) {
+        if (event.getClick() != ClickType.RIGHT || !(event.getClickedInventory() instanceof PlayerInventory)) return;
         if (!(event.getWhoClicked() instanceof Player player)) return;
         ItemStack cursor = event.getCursor();
         ItemStack target = event.getCurrentItem();
@@ -690,16 +711,17 @@ public class EnchantManager implements Listener {
         String rawData = cursor.getItemMeta().getPersistentDataContainer().get(bookDataKey, PersistentDataType.STRING);
         if (rawData == null || !rawData.contains(":")) return;
 
-        String[] split = rawData.split(":");
+        String[] split = getBookData(cursor);
+        if (split == null) { event.setCancelled(true); player.sendMessage("§cSách không còn hợp lệ!"); return; }
         String id = split[0];
-        int bookLevel = parseInt(split[1], 1);
+        int bookLevel = Math.min(getEnchant(id).getMaxLevel(), Math.max(1, parseInt(split[1], 1)));
         CustomEnchant ce = getEnchant(id);
         if (ce == null) return;
 
         event.setCancelled(true);
 
         boolean forbidden = isForbiddenEnchant(id);
-        if (forbidden && !player.isOp() && !player.hasPermission("enchantcraft.admin") && !plugin.getForbiddenManager().canHoldForbidden(player, id)) {
+        if (forbidden && (!plugin.getForbiddenManager().canHoldForbidden(player, id) || !player.getUniqueId().equals(plugin.getForbiddenManager().getOwner(id)))) {
             player.sendMessage("§4§l[Cấm Kỵ] §cBạn không đủ tư cách hoặc đang sở hữu một tuyệt học Cấm Kỵ khác!");
             return;
         }
@@ -715,7 +737,8 @@ public class EnchantManager implements Listener {
         if (incomingIsSkill && !current.containsKey(id)) {
             String existingSkillId = findExistingSkillId(current, id);
             if (existingSkillId != null) {
-                String key = player.getUniqueId() + ":" + id + ":" + target.getType().name();
+                if (isForbiddenEnchant(existingSkillId)) { player.sendMessage("§cHãy gỡ Cấm Kỵ trước khi thay kỹ năng!"); return; }
+                String key = player.getUniqueId() + ":" + id + ":" + event.getSlot() + ":" + target.hashCode() + ":" + existingSkillId;
                 long nowMs = System.currentTimeMillis();
                 Long confirmUntil = pendingSkillReplace.get(key);
                 if (confirmUntil == null || nowMs > confirmUntil) {
@@ -736,6 +759,9 @@ public class EnchantManager implements Listener {
             return;
         }
 
+        Map<String, Integer> proposed = new LinkedHashMap<>(current);
+        proposed.put(id, bookLevel);
+        if (!validSet(target.getType(), proposed)) { player.sendMessage("§cTrang bị không hợp lệ hoặc vượt giới hạn kỹ năng!"); return; }
         int oldLevel = current.getOrDefault(id, 0);
         if (oldLevel >= ce.getMaxLevel()) {
             player.sendMessage("§cPhù phép §e" + ce.getDisplayName() + " §ctrên trang bị đã đạt cấp tối đa!");
@@ -771,7 +797,7 @@ public class EnchantManager implements Listener {
             saveItemEnchants(target, current);
             player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.2f);
             player.sendMessage("§a§l✔ ÉP SÁCH THÀNH CÔNG! §fĐã khắc §d" + ce.getDisplayName() + " " + toRoman(newLevel) + " §flên trang bị!");
-        } else if (roll < 0.80) {
+        } else if (roll < 0.80 || getForbiddenKeyOnItem(target) != null) {
             player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 0.9f);
             player.sendMessage("§e§l✖ ÉP SÁCH THẤT BẠI! §7Cuốn sách đã tan biến nhưng trang bị vẫn an toàn.");
         } else {
@@ -887,6 +913,11 @@ public class EnchantManager implements Listener {
         if (clickedTier == null) return;
 
         int rollCount = selectedRollCount.getOrDefault(player.getUniqueId(), 1);
+        if (clickedTier.id.equals("cam_ky")) {
+            if (plugin.getForbiddenManager().getPlayerForbidden(player.getUniqueId()) != null) { player.sendMessage("§cBạn đã sở hữu một Cấm Kỵ."); return; }
+            if (player.getInventory().firstEmpty() < 0) { player.sendMessage("§cHãy để trống một ô túi đồ."); return; }
+            rollCount = 1;
+        }
         int totalCost = clickedTier.costLevels * rollCount;
 
         if (player.getLevel() < totalCost) {
@@ -914,10 +945,8 @@ public class EnchantManager implements Listener {
             ItemStack book = createEnchantBook(rolledId, randomLevel);
             if (book == null) continue;
 
+            if (isForbiddenEnchant(rolledId) && !plugin.getForbiddenManager().tryIssue(player, rolledId)) break;
             actualRolls++;
-            if (isForbiddenEnchant(rolledId)) {
-                plugin.getForbiddenManager().claimForbidden(player, rolledId);
-            }
 
             HashMap<Integer, ItemStack> overflow = player.getInventory().addItem(book);
             for (ItemStack left : overflow.values()) {
@@ -1019,10 +1048,10 @@ public class EnchantManager implements Listener {
                     int lvl = entry.getValue();
 
                     if (ce.getId().equals("giap_gaia")) {
-                        gaiaMaxBonus = Math.max(gaiaMaxBonus, 6 + lvl * 2);
+                        gaiaMaxBonus = Math.max(gaiaMaxBonus, 4 + lvl * 2);
                     }
                     if (ce.getId().equals("cuu_ngu_chi_ton")) {
-                        cuuNguMaxBonus = Math.max(cuuNguMaxBonus, 4 + lvl * 2);
+                        cuuNguMaxBonus = Math.max(cuuNguMaxBonus, 4 + lvl);
                     }
 
                     // Tránh hồi máu kép với CombatAndToolEnchantListener
@@ -1039,13 +1068,15 @@ public class EnchantManager implements Listener {
             for (LifeDeathArena arena : activeArenas) {
                 if (arena.casterUuid.equals(uuid)) {
                     for (PotionEffect pe : new ArrayList<>(player.getActivePotionEffects())) {
-                        if (isPositivePotion(pe.getType()) && pe.getAmplifier() < 4) {
+                        if (isPositivePotion(pe.getType()) && pe.getAmplifier() < 2) {
                             player.addPotionEffect(new PotionEffect(pe.getType(), pe.getDuration(), pe.getAmplifier() + 1, pe.isAmbient(), pe.hasParticles()));
                         }
                     }
                 }
             }
 
+            gaiaMaxBonus = Math.min(14, gaiaMaxBonus);
+            cuuNguMaxBonus = Math.min(14 - gaiaMaxBonus, cuuNguMaxBonus);
             applyMaxHealthModifier(player, gaiaHealthKey, gaiaMaxBonus);
             applyMaxHealthModifier(player, cuuNguHealthKey, cuuNguMaxBonus);
         }
@@ -1054,7 +1085,9 @@ public class EnchantManager implements Listener {
     }
 
     private boolean matchesTrigger(CustomEnchant ce, String expected) {
-        if (ce == null || ce.getTrigger() == null) return false;
+        if (ce == null || ce.getTrigger() == null || Expansion150.owns(ce)) return false;
+        if (expected.equals("ATTACK") && Set.of("hut_mau", "bach_ho", "cuong_ep").contains(ce.getId())) return false;
+        if (expected.equals("PASSIVE") && ce.getId().equals("can_dau_van")) return false;
         String up = ce.getTrigger().trim().toUpperCase(Locale.ROOT);
         if (expected.equals("INTERACT")) {
             return up.equals("INTERACT") || up.equals("RIGHT_CLICK");
@@ -1128,7 +1161,11 @@ public class EnchantManager implements Listener {
 
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
 
+        if (extra.interact(event)) return;
         boolean sneaking = player.isSneaking();
+        for (String key : getItemEnchants(hand).keySet()) {
+            if (LISTENER_INTERACT_IDS.contains(key)) return;
+        }
 
         if (sneaking) {
             int sinhTuLvl = getEnchantLevel(hand, "sinh_tu");
@@ -1225,6 +1262,7 @@ public class EnchantManager implements Listener {
     public void onPlayerSneak(PlayerToggleSneakEvent event) {
         if (!event.isSneaking()) return;
         Player player = event.getPlayer();
+        if (extra.usesSneak(player)) return;
         UUID uuid = player.getUniqueId();
 
         for (ItemStack armor : player.getInventory().getArmorContents()) {
@@ -1246,9 +1284,10 @@ public class EnchantManager implements Listener {
         if (isSilenced(uuid)) return;
 
         int hvLvl = getMaxArmorEnchantLevel(player, "huyen_vu");
-        if (hvLvl > 0 && checkAndSetCooldown(uuid, "huyen_vu_shield", 15)) {
+        if (hvLvl > 0 && checkAndSetCooldown(uuid, "huyen_vu_shield", 18)) {
             int ticks = (3 + hvLvl) * 20;
-            player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 4));
+            player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, ticks, 2));
+            player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, ticks, 1));
             player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, player.getLocation().add(0, 1, 0), 25, 0.6, 0.8, 0.6, 0.1);
             player.playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 0.7f);
             player.sendActionBar(Component.text("❖ [Huyền Vũ] Kết Giới Quy Giáp (" + (3 + hvLvl) + "s)", NamedTextColor.DARK_AQUA, TextDecoration.BOLD));
@@ -1259,10 +1298,12 @@ public class EnchantManager implements Listener {
             player.getWorld().spawnParticle(Particle.HEART, player.getLocation().add(0, 1.5, 0), 15, 2.0, 0.5, 2.0, 0);
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.5f);
             for (Entity e : player.getNearbyEntities(6.0, 4.0, 6.0)) {
-                if (e instanceof Player ally) {
+                if (e instanceof Player ally && Expansion150.ally(player, ally)) {
                     AttributeInstance attr = ally.getAttribute(Attribute.MAX_HEALTH);
                     double max = attr != null ? attr.getValue() : 20.0;
-                    ally.setHealth(Math.min(max, ally.getHealth() + 4.0 + klLvl * 2.0));
+                    heal(ally, 4.0 + klLvl * 2.0);
+                    ally.removePotionEffect(PotionEffectType.POISON);
+                    ally.removePotionEffect(PotionEffectType.WITHER);
                 }
             }
             player.sendActionBar(Component.text("✦ [Kỳ Lân] Thánh Quang Phổ Chiếu!", NamedTextColor.GOLD, TextDecoration.BOLD));
@@ -1337,7 +1378,7 @@ public class EnchantManager implements Listener {
             double dy = event.getTo().getY() - event.getFrom().getY();
             if (dy > 0.25 && !player.isOnGround()) {
                 int cdvLvl = getEnchantLevel(player.getInventory().getBoots(), "can_dau_van");
-                if (cdvLvl > 0 && checkAndSetCooldown(uuid, "can_dau_van", 15)) {
+                if (cdvLvl > 0 && checkAndSetCooldown(uuid, "can_dau_van", 20)) {
                     activateSomersaultCloud(player, cdvLvl);
                 }
             }
@@ -1348,6 +1389,7 @@ public class EnchantManager implements Listener {
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
+        if (System.currentTimeMillis() < immobilizedUntil.getOrDefault(uuid, 0L)) { event.setCancelled(true); return; }
         PrisonTrap pTrap = activePrisons.get(uuid);
         if (pTrap != null && System.currentTimeMillis() <= pTrap.expireAt) {
             event.setCancelled(true);
@@ -1422,6 +1464,8 @@ public class EnchantManager implements Listener {
         timeAnchors.remove(uuid);
         parasiteHosts.remove(uuid);
         gravityFlipActive.remove(uuid);
+        selectedRollCount.remove(uuid);
+        skillProtection.remove(uuid);
         String uidPrefix = uuid.toString() + ":";
         pendingSkillReplace.keySet().removeIf(k -> k.startsWith(uidPrefix));
 
@@ -1480,14 +1524,14 @@ public class EnchantManager implements Listener {
                     ? sh.getType().name() : event.getDamager().getType().name();
             int hits = data.adaptHits.getOrDefault(causeKey, 0);
             if (hits > 0) {
-                double reduction = Math.min(0.85, hits * 0.17);
+                double reduction = Math.min(0.65, hits * 0.13);
                 event.setDamage(event.getDamage() * (1.0 - reduction));
             }
             data.adaptHits.put(causeKey, Math.min(5, hits + 1));
             warden.getWorld().spawnParticle(Particle.WAX_ON, warden.getLocation().add(0, 3.0, 0), 12, 0.4, 0.2, 0.4, 0);
             Player owner = Bukkit.getPlayer(data.ownerUuid);
             if (owner != null && owner.isOnline()) {
-                int pct = Math.min(85, (hits + 1) * 17);
+                int pct = Math.min(65, (hits + 1) * 13);
                 owner.sendActionBar(Component.text("☸ [Thức Thần] Ma Hư La Già thích nghi " + causeKey + ": " + pct + "%", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD));
             }
             return;
@@ -1541,6 +1585,8 @@ public class EnchantManager implements Listener {
         if (event.getDamager() instanceof Projectile proj && proj.getPersistentDataContainer().has(skillProjectileKey, PersistentDataType.BYTE)) {
             return;
         }
+
+        if (hits.isSkill(event)) return;
 
         // Bắn Tỉa: mũi tên không trọng lực, càng xa càng đau (+150% ở 45m) + lộ diện
         if (event.getDamager() instanceof AbstractArrow sArrow
@@ -1626,7 +1672,7 @@ public class EnchantManager implements Listener {
             }
 
             int tnLvl = getEnchantLevel(player.getInventory().getHelmet(), "thien_nhan");
-            if (tnLvl > 0 && ThreadLocalRandom.current().nextDouble() < (0.15 + tnLvl * 0.05)) {
+            if (tnLvl > 0 && ThreadLocalRandom.current().nextDouble() < (0.10 + tnLvl * 0.04)) {
                 event.setDamage(event.getDamage() * 1.5);
                 victim.getWorld().spawnParticle(Particle.CRIT, victim.getLocation().add(0, 1.2, 0), 15, 0.3, 0.3, 0.3, 0.1);
                 player.sendActionBar(Component.text("◉ [Thiên Nhãn] Chí Mạng x1.5!", NamedTextColor.GOLD));
@@ -1677,6 +1723,7 @@ public class EnchantManager implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFatalDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
+        if (skillProtection.getOrDefault(player.getUniqueId(), 0L) > System.currentTimeMillis()) { event.setCancelled(true); return; }
 
         // Nghịch Lý Thời Gian: tự kích hoạt nếu máu tụt xuống dưới 30% Max HP khi đang có điểm neo
         TimeAnchorData anchor = timeAnchors.get(player.getUniqueId());
@@ -1828,8 +1875,9 @@ public class EnchantManager implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onEntityShootBow(EntityShootBowEvent event) {
+        if (extra.shoot(event)) return;
         if (!(event.getEntity() instanceof Player player)) return;
         ItemStack bow = event.getBow();
         if (bow == null) return;
@@ -1881,7 +1929,7 @@ public class EnchantManager implements Listener {
 
             for (String act : ce.getActions()) {
                 if (act.startsWith("MULTI_SHOT:")) {
-                    int extraArrows = parseInt(act.split(":")[1], 2) + (lvl - 1);
+                    int extraArrows = Math.min(4, parseInt(act.split(":")[1], 2) + (lvl - 1));
                     for (int i = 1; i <= extraArrows; i++) {
                         final int idx = i;
                         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1928,7 +1976,7 @@ public class EnchantManager implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onSoulboundStore(InventoryClickEvent event) {
-        if (event.getInventory().getType() == InventoryType.CRAFTING || event.getInventory().getType() == InventoryType.PLAYER) {
+        if (event.getInventory().getType() == InventoryType.ENDER_CHEST || event.getInventory().getType() == InventoryType.CRAFTING || event.getInventory().getType() == InventoryType.PLAYER) {
             return;
         }
         ItemStack clicked = event.getCurrentItem();
@@ -2020,20 +2068,20 @@ public class EnchantManager implements Listener {
                 case "SINH_TU_DOMAIN" -> triggerSinhTuDomain(actor);
                 case "THAI_CUC_SHIELD" -> triggerThaiCucShield(actor, level);
                 case "AO_ANH_TRAM" -> triggerAoAnhTram(actor, level);
-                case "BOC_PHA_SLAM" -> triggerBocPhaSlam(actor, level);
+                case "BOC_PHA_SLAM" -> actor.setVelocity(new Vector(0, 1.25 + level * .2, 0));
                 case "BACH_LONG_MA" -> summonBachLongMa(actor, level);
 
                 case "HEAL" -> {
                     double amount = parseDouble(parts[1], 2.0) * (1.0 + (level - 1) * 0.25);
                     AttributeInstance attr = actor.getAttribute(Attribute.MAX_HEALTH);
                     double max = attr != null ? attr.getValue() : 20.0;
-                    actor.setHealth(Math.min(max, actor.getHealth() + amount));
+                    heal(actor, amount);
                 }
                 case "LIFESTEAL" -> {
                     double pct = parseDouble(parts[1], 0.25) * (1.0 + (level - 1) * 0.15);
                     AttributeInstance attr = actor.getAttribute(Attribute.MAX_HEALTH);
                     double max = attr != null ? attr.getValue() : 20.0;
-                    actor.setHealth(Math.min(max, actor.getHealth() + baseDamage * pct));
+                    heal(actor, baseDamage * pct);
                 }
                 case "TRUE_DAMAGE" -> {
                     if (target != null && !target.isDead()) {
@@ -2053,14 +2101,15 @@ public class EnchantManager implements Listener {
                 }
                 case "STRIP_BUFFS" -> {
                     if (target != null) {
-                        for (PotionEffect pe : new ArrayList<>(target.getActivePotionEffects())) {
-                            target.removePotionEffect(pe.getType());
-                        }
+                        List<PotionEffect> positive = new ArrayList<>(target.getActivePotionEffects());
+                        positive.removeIf(pe -> !isPositivePotion(pe.getType()));
+                        Collections.shuffle(positive);
+                        positive.stream().limit(2).forEach(pe -> target.removePotionEffect(pe.getType()));
                     }
                 }
                 case "EXECUTE" -> {
                     if (target != null && !target.isDead()) {
-                        double threshold = parseDouble(parts[1], 0.15) + (level - 1) * 0.04;
+                        double threshold = target instanceof Player ? 0.15 : 0.20 + level * 0.05;
                         AttributeInstance attr = target.getAttribute(Attribute.MAX_HEALTH);
                         double max = attr != null ? attr.getValue() : 20.0;
                         if (target.getHealth() / max <= threshold) {
@@ -2071,16 +2120,17 @@ public class EnchantManager implements Listener {
                     }
                 }
                 case "POTION_SELF" -> {
-                    PotionEffectType type = Registry.EFFECT.get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
+                    PotionEffectType type = org.bukkit.Bukkit.getRegistry(PotionEffectType.class).get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
                     if (type != null) {
                         int amp = Math.max(0, parseInt(parts[2], 1) - 1 + (level > 1 && ce.getMaxLevel() > 1 ? (level - 1) / 2 : 0));
+                        if (ce.getId().equals("trau_bo")) amp = Math.min(2, amp);
                         int dur = parseInt(parts[3], 100);
                         actor.addPotionEffect(new PotionEffect(type, dur, amp, true, false));
                     }
                 }
                 case "POTION_TARGET" -> {
                     if (target != null) {
-                        PotionEffectType type = Registry.EFFECT.get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
+                        PotionEffectType type = org.bukkit.Bukkit.getRegistry(PotionEffectType.class).get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
                         if (type != null) {
                             int amp = Math.max(0, parseInt(parts[2], 1) - 1 + (level - 1) / 2);
                             int dur = parseInt(parts[3], 60) + (level - 1) * 15;
@@ -2090,7 +2140,7 @@ public class EnchantManager implements Listener {
                 }
                 case "WATER_BUFF" -> {
                     if (actor.isInWater() || actor.getWorld().hasStorm()) {
-                        PotionEffectType type = Registry.EFFECT.get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
+                        PotionEffectType type = org.bukkit.Bukkit.getRegistry(PotionEffectType.class).get(NamespacedKey.minecraft(parts[1].toLowerCase(Locale.ROOT)));
                         if (type != null) {
                             int amp = Math.max(0, parseInt(parts[2], 1) - 1 + (level - 1) / 2);
                             actor.addPotionEffect(new PotionEffect(type, parseInt(parts[3], 80), amp, true, false));
@@ -2100,7 +2150,7 @@ public class EnchantManager implements Listener {
                 case "UNDERGROUND_BUFF" -> {
                     int maxY = parseInt(parts[1], 50);
                     if (actor.getLocation().getY() <= maxY) {
-                        PotionEffectType type = Registry.EFFECT.get(NamespacedKey.minecraft(parts[2].toLowerCase(Locale.ROOT)));
+                        PotionEffectType type = org.bukkit.Bukkit.getRegistry(PotionEffectType.class).get(NamespacedKey.minecraft(parts[2].toLowerCase(Locale.ROOT)));
                         if (type != null) {
                             int amp = Math.max(0, parseInt(parts[3], 1) - 1 + (level - 1) / 2);
                             actor.addPotionEffect(new PotionEffect(type, parseInt(parts[4], 80), amp, true, false));
@@ -2110,31 +2160,515 @@ public class EnchantManager implements Listener {
                 case "LIGHTNING_EFFECT" -> {
                     if (target != null) target.getWorld().strikeLightningEffect(target.getLocation());
                 }
-                case "CLEAVE" -> {
-                    double rad = parseDouble(parts[1], 3.5) + (level - 1) * 0.5;
-// === V2.0.1: Xác nhận đổi sách kỹ năng (1 trang bị = 1 kỹ năng) ===
-    private final java.util.Map<String, Long> pendingSkillReplace = new java.util.concurrent.ConcurrentHashMap<>();
-
-    public boolean isSkillEnchant(CustomEnchant ce) {
-        if (ce == null) return false;
-        String t = ce.getTrigger();
-        if (t == null) return false;
-        String up = t.toUpperCase(java.util.Locale.ROOT);
-        return ce.isActiveSkill()
-                || up.equals("INTERACT")
-                || up.equals("SHIFT_RIGHT_CLICK")
-                || up.equals("RIGHT_CLICK")
-                || isForbiddenEnchant(ce.getId());
-    }
-
-    private String findExistingSkillId(Map<String, Integer> current, String excludeId) {
-        for (String existingId : current.keySet()) {
-            if (existingId.equalsIgnoreCase(excludeId)) continue;
-            CustomEnchant existingCe = getEnchant(existingId);
-            if (isSkillEnchant(existingCe)) {
-                return existingId;
+                default -> executeRestored(actor, target, item, ce, level, baseDamage, parts);
             }
         }
+    }
+
+
+    public boolean isSkillEnchant(CustomEnchant ce) {
+        return ce != null && ce.isActiveSkill();
+    }
+
+    private String findExistingSkillId(Map<String, Integer> map, String excluded) {
+        for (String id : map.keySet()) {
+            if (!id.equals(excluded) && isSkillEnchant(getEnchant(id))) return id;
+        }
         return null;
+    }
+
+    public boolean validSet(Material material, Map<String, Integer> map) {
+        if (map.size() > MAX_CUSTOM_ENCHANTS) return false;
+        int active = 0, forbidden = 0;
+        for (var entry : map.entrySet()) {
+            CustomEnchant ce = getEnchant(entry.getKey());
+            if (ce == null || !ce.getTargetType().matches(material)) return false;
+            if (entry.getValue() < 1 || entry.getValue() > ce.getMaxLevel()) return false;
+            if (ce.isActiveSkill() && ++active > 1) return false;
+            if (isForbiddenEnchant(entry.getKey()) && ++forbidden > 1) return false;
+        }
+        return true;
+    }
+
+    public boolean validEquipment(ItemStack item) {
+        return item == null || validSet(item.getType(), getItemEnchants(item));
+    }
+
+    @EventHandler
+    public void preventGachaDrag(InventoryDragEvent event) {
+        if (event.getView().getTitle().equals(TITLE_GACHA)) event.setCancelled(true);
+    }
+
+    public void registerClock(String id, Map<UUID, Long> clock) {
+        externalClocks.put(id, clock);
+    }
+
+    public long cooldownUntil(UUID uid, String id) {
+        Map<UUID, Long> clock = externalClocks.get(id);
+        if (clock != null) return clock.getOrDefault(uid, 0L);
+        return cooldowns.getOrDefault(uid, Collections.emptyMap()).getOrDefault(id, 0L);
+    }
+
+    public void startCooldown(UUID uid, String id, int seconds) {
+        if (seconds <= 0) return;
+        long end = System.currentTimeMillis() + seconds * 1000L;
+        Map<UUID, Long> clock = externalClocks.get(id);
+        if (clock != null) clock.put(uid, end);
+        else cooldowns.computeIfAbsent(uid, k -> new HashMap<>()).put(id, end);
+        extra.notice(uid, id, end);
+    }
+
+    void cancelCooldown(UUID uid, String id) {
+        Map<UUID, Long> clock = externalClocks.get(id);
+        if (clock != null) clock.remove(uid);
+        Map<String, Long> map = cooldowns.get(uid);
+        if (map != null) map.remove(id);
+    }
+
+    private boolean checkAndSetCooldown(UUID uid, String id, int seconds) {
+        long now = System.currentTimeMillis();
+        if (id.equals("nghich_ly_thoi_gian") && timeAnchors.containsKey(uid) && timeAnchors.get(uid).expireAt > now) return true;
+        if (id.equals("tho_sao_bang") && pendingChainHits.containsKey(uid) && pendingChainHits.get(uid).expireAt > now) return true;
+        if (cooldownUntil(uid, id) > now) return false;
+        startCooldown(uid, id, seconds);
+        return true;
+    }
+
+    public void accelerate(UUID uid, long millis) {
+        long now = System.currentTimeMillis();
+        Map<String, Long> map = cooldowns.get(uid);
+        if (map != null) map.replaceAll((id, end) -> {
+            CustomEnchant ce = getEnchant(id);
+            if (ce == null || !ce.isActiveSkill() || isForbiddenEnchant(id) || id.equals("chien_ky_bat_diet")) return end;
+            return Math.max(now, end - millis);
+        });
+        externalClocks.forEach((id, clock) -> {
+            if (!isForbiddenEnchant(id)) clock.computeIfPresent(uid, (key, end) -> Math.max(now, end - millis));
+        });
+    }
+
+    public void heal(Player p, double amount) {
+        if (p == null || p.isDead() || amount <= 0 || !Double.isFinite(amount)) return;
+        EntityRegainHealthEvent event = new EntityRegainHealthEvent(p, amount, EntityRegainHealthEvent.RegainReason.CUSTOM);
+        Bukkit.getPluginManager().callEvent(event);
+        if (!event.isCancelled() && event.getAmount() > 0) p.setHealth(Math.min(maxHealth(p), p.getHealth() + event.getAmount()));
+    }
+
+    public void protectSkill(UUID uid, long duration) {
+        skillProtection.put(uid, System.currentTimeMillis() + duration);
+    }
+
+    public boolean movementLocked(UUID uid) {
+        long now = System.currentTimeMillis();
+        PrisonTrap prison = activePrisons.get(uid);
+        return immobilizedUntil.getOrDefault(uid, 0L) > now || (prison != null && prison.expireAt > now) || petrifiedUntil.getOrDefault(uid, 0L) > now;
+    }
+
+    private int getMaxArmorEnchantLevel(Player p, String id) {
+        int max = 0;
+        for (ItemStack item : p.getInventory().getArmorContents()) max = Math.max(max, getEnchantLevel(item, id));
+        return max;
+    }
+
+    private int getAoAnhStacks(UUID uid) {
+        return aoAnhExpire.getOrDefault(uid, 0L) < System.currentTimeMillis() ? 0 : aoAnhStacks.getOrDefault(uid, 0);
+    }
+
+    private void addAoAnhStack(Player p) {
+        UUID uid = p.getUniqueId();
+        int stacks = Math.min(4, getAoAnhStacks(uid) + 1);
+        aoAnhStacks.put(uid, stacks);
+        aoAnhExpire.put(uid, System.currentTimeMillis() + 8000);
+        p.sendActionBar(Component.text("Ảo Ảnh Trảm: " + stacks + "/4"));
+    }
+
+    private void triggerAoAnhTram(Player p, int lv) {
+        UUID uid = p.getUniqueId();
+        LivingEntity victim = aim(p, 12);
+        if (victim == null || getAoAnhStacks(uid) < 4) { cancelCooldown(uid, "ao_anh_tram"); return; }
+        aoAnhStacks.remove(uid);
+        aoAnhExpire.remove(uid);
+        aoAnhInvulnUntil.put(uid, System.currentTimeMillis() + 1100);
+        var cast = hits.percent(p, .35);
+        new BukkitRunnable() {
+            int i;
+            public void run() {
+                if (++i > 5 || !p.isOnline() || p.isDead() || !victim.isValid() || !near(p.getLocation(), victim.getLocation(), 20)) { cancel(); return; }
+                double a = i * Math.PI * .8;
+                Location dest = victim.getLocation().add(Math.cos(a) * 1.7, 0, Math.sin(a) * 1.7);
+                dest.setDirection(normal(victim.getEyeLocation().toVector().subtract(dest.toVector())));
+                if (safe(dest) && !movementLocked(uid)) p.teleport(dest);
+                cast.hit(victim, victim instanceof Player ? 2.8 : 4 + lv * 2 + maxHealth(victim) * .08);
+                fx(victim.getEyeLocation(), Particle.SWEEP_ATTACK, 3);
+            }
+        }.runTaskTimer(plugin, 0, 4);
+    }
+
+    private void triggerThaiCucShield(Player p, int lv) {
+        thaiCucUntil.put(p.getUniqueId(), System.currentTimeMillis() + 3000 + 500L * lv);
+        fx(p.getEyeLocation(), Particle.ENCHANT, 25);
+    }
+
+    private void activateSomersaultCloud(Player p, int lv) {
+        UUID uid = p.getUniqueId();
+        if (movementLocked(uid) || !activeClouds.add(uid)) return;
+        boolean original = p.getAllowFlight();
+        p.setAllowFlight(true);
+        p.setFlying(true);
+        fx(p.getLocation(), Particle.CLOUD, 20);
+        later((5L + lv) * 20, () -> {
+            if (!activeClouds.remove(uid) || !p.isOnline()) return;
+            if (p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR) {
+                p.setFlying(false);
+                p.setAllowFlight(original);
+            }
+            noFallTemp.add(uid);
+            later(100, () -> noFallTemp.remove(uid));
+        });
+    }
+
+    private void summonBachLongMa(Player p, int lv) {
+        UUID uid = p.getUniqueId();
+        if (activeHorses.containsKey(uid) || movementLocked(uid)) return;
+        Horse horse = p.getWorld().spawn(p.getLocation(), Horse.class, h -> {
+            h.setTamed(true); h.setOwner(p); h.setAdult(); h.setPersistent(false);
+            h.setColor(Horse.Color.WHITE);
+            h.getInventory().setSaddle(new ItemStack(Material.SADDLE));
+            h.getPersistentDataContainer().set(bachLongMaKey, PersistentDataType.STRING, uid.toString());
+            AttributeInstance speed = h.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (speed != null) speed.setBaseValue(.35 + .08 * lv);
+        });
+        if (horse.addPassenger(p)) activeHorses.put(uid, horse.getUniqueId());
+        else horse.remove();
+    }
+
+    private void triggerThucThanSummon(Player p, LivingEntity raw) {
+        p.setHealth(Math.min(1, maxHealth(p)));
+        LivingEntity enemy = raw != null && validTarget(p, raw) ? raw : aim(p, 40);
+        if (enemy == null) return;
+        Warden w = p.getWorld().spawn(p.getLocation(), Warden.class, mob -> {
+            mob.setPersistent(false);
+            mob.setCustomName("§5Ma Hư La Già");
+            mob.setCustomNameVisible(true);
+            AttributeInstance hp = mob.getAttribute(Attribute.MAX_HEALTH);
+            if (hp != null) hp.setBaseValue(650);
+            mob.setHealth(Math.min(650, maxHealth(mob)));
+            AttributeInstance speed = mob.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (speed != null) speed.setBaseValue(speed.getBaseValue() * 1.1);
+            mob.setTarget(enemy);
+        });
+        wardenGuards.put(w.getUniqueId(), new WardenGuardData(p.getUniqueId(), enemy.getUniqueId()));
+        later(1800, () -> { wardenGuards.remove(w.getUniqueId()); if (w.isValid()) w.remove(); });
+    }
+
+    private boolean triggerSinhTuDomain(Player p) {
+        LivingEntity e = aim(p, 24);
+        if (!(e instanceof Player victim) || isInLifeDeathArena(p.getUniqueId()) || isInLifeDeathArena(victim.getUniqueId())) return false;
+        Location center = p.getLocation().add(victim.getLocation().toVector().subtract(p.getLocation().toVector()).multiply(.5));
+        activeArenas.add(new LifeDeathArena(p.getUniqueId(), victim.getUniqueId(), center, 16));
+        p.sendMessage("§5Đã khai mở kết giới Sinh Tử!");
+        victim.sendMessage("§5Bạn bị kéo vào kết giới Sinh Tử!");
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void arenaMovement(PlayerMoveEvent event) {
+        if (!event.hasChangedPosition()) return;
+        for (LifeDeathArena a : activeArenas) {
+            if (a.involves(event.getPlayer().getUniqueId()) && !near(event.getTo(), a.center, a.radius)) { event.setTo(event.getFrom()); return; }
+        }
+    }
+
+    private void triggerSonicSphereCheck(Player p) {
+        long now = System.currentTimeMillis();
+        if (silenceUntil.getOrDefault(p.getUniqueId(), 0L) > now) return;
+        for (SonicSphere s : activeSonicSpheres) {
+            if (s.expireAt < now || s.casterUuid.equals(p.getUniqueId()) || !near(p.getLocation(), s.center, s.radius)) continue;
+            Player caster = Bukkit.getPlayer(s.casterUuid);
+            if (caster == null || Expansion150.ally(caster, p)) continue;
+            silenceUntil.put(p.getUniqueId(), now + 2000);
+            hits.fixed(caster, 3).hit(p, 1 + s.level);
+            fx(p.getEyeLocation(), Particle.SONIC_BOOM, 1);
+            break;
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onGoldenFood(PlayerItemConsumeEvent event) {
+        Material type = event.getItem().getType();
+        if (type == Material.GOLDEN_APPLE || type == Material.ENCHANTED_GOLDEN_APPLE) triggerSonicSphereCheck(event.getPlayer());
+    }
+
+    private void triggerTimeRewind(Player p) {
+        TimeAnchorData anchor = timeAnchors.remove(p.getUniqueId());
+        if (anchor == null || anchor.expireAt < System.currentTimeMillis() || movementLocked(p.getUniqueId()) || !safe(anchor.loc)) return;
+        if (p.teleport(anchor.loc)) {
+            heal(p, Math.max(0, anchor.health - p.getHealth()) * .5);
+            fx(p.getLocation(), Particle.REVERSE_PORTAL, 25);
+        }
+    }
+
+    private void restoreSwampVisuals(SwampTrapZone zone) {
+        for (Player p : zone.center.getWorld().getPlayers()) for (Location l : zone.changedBlocks) {
+            if (l.getWorld().isChunkLoaded(l.getBlockX() >> 4, l.getBlockZ() >> 4)) p.sendBlockChange(l, l.getBlock().getBlockData());
+        }
+    }
+
+    private void executeRestored(Player p, LivingEntity victim, ItemStack item, CustomEnchant ce, int lv, double base, String[] parts) {
+        UUID uid = p.getUniqueId();
+        long now = System.currentTimeMillis();
+        Location here = p.getLocation();
+        String cmd = parts[0].toUpperCase(Locale.ROOT);
+        switch (cmd) {
+            case "DINH_THAN_THUAT" -> {
+                LivingEntity e = aim(p, 16);
+                if (e == null) { cancelCooldown(uid, ce.getId()); return; }
+                immobilizedUntil.put(e.getUniqueId(), now + 2000 + lv * 500L);
+                e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40 + lv * 10, 8));
+                fx(e.getLocation(), Particle.SNOWFLAKE, 20);
+            }
+            case "ETERNAL_PRISON" -> {
+                LivingEntity e = aim(p, 18);
+                if (e == null) { cancelCooldown(uid, ce.getId()); return; }
+                activePrisons.put(e.getUniqueId(), new PrisonTrap(e.getLocation(), 2.5, now + 3000L + lv * 1000L));
+                fx(e.getLocation(), Particle.SOUL, 30);
+            }
+            case "SONIC_RESONANCE" -> activeSonicSpheres.add(new SonicSphere(uid, here, 6, now + 5000, lv));
+            case "SILENCE_ZONE" -> activeSilenceZones.add(new SilenceZone(here, 7, now + 6000));
+            case "MEDUSA_GAZE" -> medusaAuraUntil.put(uid, now + 4000);
+            case "SWAMP_TRAP" -> {
+                LivingEntity e = aim(p, 14);
+                if (e == null) { cancelCooldown(uid, ce.getId()); return; }
+                Location center = e.getLocation();
+                List<Location> changed = new ArrayList<>();
+                for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) {
+                    Location l = center.getBlock().getRelative(x,-1,z).getLocation();
+                    changed.add(l);
+                    for (Player v : center.getWorld().getPlayers()) if (near(v.getLocation(), l, 48)) v.sendBlockChange(l, Material.MUD.createBlockData());
+                }
+                activeSwampTraps.add(new SwampTrapZone(uid, center, now + 5000, changed));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1));
+            }
+            case "MIRROR_CLONE" -> {
+                ArmorStand clone = p.getWorld().spawn(here, ArmorStand.class, a -> {
+                    a.setPersistent(false); a.setGravity(false); a.setArms(true); a.setBasePlate(false);
+                    a.setCustomName(p.getName()); a.setCustomNameVisible(true);
+                    a.getEquipment().setArmorContents(p.getInventory().getArmorContents());
+                    a.getEquipment().setItemInMainHand(p.getInventory().getItemInMainHand().clone());
+                    for (EquipmentSlot s : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.HAND)) a.addEquipmentLock(s, ArmorStand.LockType.REMOVING_OR_CHANGING);
+                });
+                activeMirrorClones.put(clone.getUniqueId(), new MirrorCloneData(uid, now + 4000));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 80, 0));
+                Location back = here.clone().subtract(here.getDirection().setY(0).multiply(3));
+                if (safe(back) && !movementLocked(uid)) p.teleport(back);
+            }
+            case "BLOOD_DEBT" -> {
+                if (victim != null) bloodDebts.put(victim.getUniqueId(), new BloodDebtData(uid, base, victim.getLocation(), now + 5000));
+            }
+            case "METEOR_CHAIN" -> {
+                if (victim == null) return;
+                PendingChainHit first = pendingChainHits.get(uid);
+                if (first == null || first.expireAt < now) pendingChainHits.put(uid, new PendingChainHit(victim.getUniqueId(), now + 6000));
+                else if (!first.firstTargetUuid.equals(victim.getUniqueId())) {
+                    pendingChainHits.remove(uid);
+                    activeMeteorChains.add(new MeteorChainLink(first.firstTargetUuid, victim.getUniqueId(), now + 7000));
+                    startCooldown(uid, ce.getId(), 20);
+                }
+            }
+            case "GRAVITY_FLIP" -> {
+                if (victim == null || !gravityFlipActive.add(victim.getUniqueId())) return;
+                victim.setVelocity(new Vector(0, 1.1, 0));
+                victim.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, 30, 1));
+                later(30, () -> {
+                    gravityFlipActive.remove(victim.getUniqueId());
+                    if (victim.isValid() && !victim.isDead()) {
+                        victim.setVelocity(new Vector(0, -1.5, 0));
+                        if (victim instanceof Player targetPlayer) targetPlayer.setCooldown(Material.SHIELD, 60);
+                    }
+                });
+            }
+            case "LONG_NO_PASSIVE" -> {
+                if (victim == null) return;
+                int stacks = longNoExpire.getOrDefault(uid, 0L) < now ? 1 : longNoStacks.getOrDefault(uid, 0) + 1;
+                longNoStacks.put(uid, stacks); longNoExpire.put(uid, now + 6000);
+                if (stacks >= 5) {
+                    longNoStacks.remove(uid); longNoExpire.remove(uid);
+                    hits.percent(p, .20).hit(victim, 4 + lv * 2);
+                    heal(p, 1 + lv);
+                    fx(victim.getEyeLocation(), Particle.FLAME, 22);
+                } else hits.fixed(p, 2).hit(victim, base * .12 * stacks);
+            }
+            case "TIME_PARADOX" -> {
+                if (timeAnchors.containsKey(uid)) triggerTimeRewind(p);
+                else {
+                    timeAnchors.put(uid, new TimeAnchorData(here, p.getHealth(), now + 5000));
+                    p.sendActionBar(Component.text("Đã lưu điểm neo thời gian trong 5 giây."));
+                }
+            }
+            case "ARBITER_SCALE" -> {
+                LivingEntity e = aim(p, 12);
+                if (e == null) { cancelCooldown(uid, ce.getId()); return; }
+                double avg = (p.getHealth() + e.getHealth()) / 2;
+                if (p.getHealth() < avg) heal(p, avg - p.getHealth());
+                else p.setHealth(Math.max(1, Math.min(maxHealth(p), avg)));
+                if (e.getHealth() > avg) hits.percent(p, .50).hit(e, e.getHealth() - avg);
+                else e.setHealth(Math.min(maxHealth(e), avg));
+                e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 0));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 0));
+            }
+            case "MIRROR_SKILL" -> {
+                CopiedSkillData data = copiedSkills.remove(uid);
+                if (data == null || data.expireAt < now) { cancelCooldown(uid, ce.getId()); p.sendMessage("§cChưa ghi nhớ kỹ năng."); return; }
+                LivingEntity e = aim(p, 20);
+                if (e == null) { cancelCooldown(uid, ce.getId()); return; }
+                boolean forbidden = isForbiddenEnchant(data.enchantId);
+                if (forbidden) p.setHealth(Math.max(1, p.getHealth() * .60));
+                hits.percent(p, forbidden ? .20 : .25).hit(e, (4 + data.level * 2) * (forbidden ? .50 : .75));
+                fx(e.getEyeLocation(), Particle.REVERSE_PORTAL, 25);
+            }
+            case "PARASITE_MOUNT" -> {
+                LivingEntity e = aim(p, 12);
+                if (e == null || movementLocked(uid) || !e.addPassenger(p)) { cancelCooldown(uid, ce.getId()); return; }
+                parasiteHosts.put(uid, e.getUniqueId());
+                later(60L + lv * 20L, () -> { if (parasiteHosts.remove(uid) != null && p.isOnline()) p.leaveVehicle(); });
+            }
+            case "WOLF_SOUL_PACK" -> {
+                LivingEntity enemy = aim(p, 20);
+                if (enemy == null) { cancelCooldown(uid, ce.getId()); return; }
+                for (int i=0; i<lv+2; i++) {
+                    Wolf wolf = p.getWorld().spawn(here, Wolf.class, w -> {
+                        w.setPersistent(false); w.setOwner(p); w.setTamed(true); w.setTarget(enemy); w.setGlowing(true);
+                        w.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 1));
+                    });
+                    spiritWolves.add(wolf.getUniqueId());
+                    later(200, () -> { spiritWolves.remove(wolf.getUniqueId()); if (wolf.isValid()) wolf.remove(); });
+                }
+            }
+            case "CAN_MON_GATE" -> {
+                immobilizedUntil.remove(uid); petrifiedUntil.remove(uid); activePrisons.remove(uid);
+                cleanse(p);
+                p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 160, 1));
+                for (LivingEntity e : around(p, here, 7 + lv)) e.setVelocity(normal(e.getLocation().toVector().subtract(here.toVector())).multiply(1.2).setY(.45));
+            }
+            default -> basic(p, victim, item, ce, lv, base, parts);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void wolfAttack(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Wolf wolf && spiritWolves.contains(wolf.getUniqueId()) && wolf.getOwner() instanceof Player owner) heal(owner, Math.min(1, event.getFinalDamage() * .15));
+    }
+
+    @EventHandler
+    public void summonedDeath(EntityDeathEvent event) {
+        UUID uid = event.getEntity().getUniqueId();
+        if (wardenGuards.remove(uid) != null || spiritWolves.remove(uid) || activeMirrorClones.remove(uid) != null) { event.getDrops().clear(); event.setDroppedExp(0); }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTsarHit(ProjectileHitEvent event) {
+        Projectile projectile = event.getEntity();
+        if (!projectile.getPersistentDataContainer().has(tsarArrowKey, PersistentDataType.BYTE)) return;
+        projectile.getPersistentDataContainer().remove(tsarArrowKey);
+        Location loc = projectile.getLocation();
+        Entity owner = projectile.getShooter() instanceof Entity e ? e : null;
+        projectile.remove();
+        loc.getWorld().createExplosion(loc, 12f, false, true, owner);
+    }
+
+    private void tickDot2States() {
+        long now = System.currentTimeMillis();
+        activeSilenceZones.removeIf(s -> s.expireAt < now);
+        activeSonicSpheres.removeIf(s -> s.expireAt < now);
+        activeSwampTraps.removeIf(s -> { if (s.expireAt >= now) return false; restoreSwampVisuals(s); return true; });
+        activePrisons.entrySet().removeIf(entry -> {
+            Entity entity = Bukkit.getEntity(entry.getKey());
+            if (entry.getValue().expireAt < now || !(entity instanceof LivingEntity e) || e.isDead()) return true;
+            e.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, 35, 0));
+            fx(entry.getValue().center, Particle.SOUL, 8); return false;
+        });
+        for (var entry : new ArrayList<>(medusaAuraUntil.entrySet())) {
+            Player p = Bukkit.getPlayer(entry.getKey());
+            if (p == null || entry.getValue() < now) { medusaAuraUntil.remove(entry.getKey()); continue; }
+            for (LivingEntity e : around(p, p.getLocation(), 10)) {
+                Vector dir = normal(p.getEyeLocation().toVector().subtract(e.getEyeLocation().toVector()));
+                if (e.getEyeLocation().getDirection().dot(dir) > .86 && e.hasLineOfSight(p)) {
+                    petrifiedUntil.put(e.getUniqueId(), now + 2000);
+                    e.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 4));
+                    e.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 40, 3));
+                }
+            }
+        }
+        for (var entry : new ArrayList<>(bloodDebts.entrySet())) {
+            BloodDebtData debt = entry.getValue();
+            Entity raw = Bukkit.getEntity(entry.getKey());
+            Player owner = Bukkit.getPlayer(debt.casterUuid);
+            if (!(raw instanceof LivingEntity e) || e.isDead() || owner == null) { bloodDebts.remove(entry.getKey()); continue; }
+            if (debt.expireAt <= now || !near(e.getLocation(), debt.startLoc, 18)) {
+                bloodDebts.remove(entry.getKey());
+                hits.fixed(owner, 6).hit(e, debt.accumulated * 1.15);
+                fx(e.getEyeLocation(), Particle.CRIMSON_SPORE, 20);
+            }
+        }
+        activeMeteorChains.removeIf(link -> {
+            Entity a = Bukkit.getEntity(link.a), b = Bukkit.getEntity(link.b);
+            if (link.expireAt < now || a == null || b == null || !a.getWorld().equals(b.getWorld())) return true;
+            Vector d = b.getLocation().toVector().subtract(a.getLocation().toVector());
+            if (d.lengthSquared() > 36) { Vector pull = normal(d).multiply(.55); a.setVelocity(pull); b.setVelocity(pull.clone().multiply(-1)); }
+            return false;
+        });
+        activeMirrorClones.entrySet().removeIf(entry -> {
+            Entity e = Bukkit.getEntity(entry.getKey());
+            if (e == null || !e.isValid()) return true;
+            if (entry.getValue().expireAt < now) { e.remove(); return true; }
+            return false;
+        });
+        for (var entry : new ArrayList<>(parasiteHosts.entrySet())) {
+            Player p = Bukkit.getPlayer(entry.getKey());
+            Entity e = Bukkit.getEntity(entry.getValue());
+            if (p == null || !(e instanceof LivingEntity le) || !e.equals(p.getVehicle())) { parasiteHosts.remove(entry.getKey()); continue; }
+            hits.fixed(p, 1).hit(le, 1); heal(p, .5);
+            le.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 30, 0));
+        }
+        for (UUID id : activeHorses.values()) {
+            Entity e = Bukkit.getEntity(id);
+            if (e instanceof Horse h && h.isInWater()) h.setVelocity(h.getVelocity().setY(.35));
+        }
+        immobilizedUntil.values().removeIf(v -> v < now);
+        thaiCucUntil.values().removeIf(v -> v < now);
+        petrifiedUntil.values().removeIf(v -> v < now);
+        silenceUntil.values().removeIf(v -> v < now);
+        skillProtection.values().removeIf(v -> v < now);
+        aoAnhInvulnUntil.values().removeIf(v -> v < now);
+        pendingSkillReplace.values().removeIf(v -> v < now);
+        pendingChainHits.values().removeIf(v -> v.expireAt < now);
+        copiedSkills.values().removeIf(v -> v.expireAt < now);
+        timeAnchors.values().removeIf(v -> v.expireAt < now);
+        longNoExpire.entrySet().removeIf(e -> { if (e.getValue() >= now) return false; longNoStacks.remove(e.getKey()); return true; });
+        aoAnhExpire.entrySet().removeIf(e -> { if (e.getValue() >= now) return false; aoAnhStacks.remove(e.getKey()); return true; });
+        cooldowns.values().forEach(map -> map.values().removeIf(v -> v < now));
+        cooldowns.values().removeIf(Map::isEmpty);
+        externalClocks.values().forEach(map -> map.values().removeIf(v -> v < now));
+        hits.cleanup();
+    }
+
+    private final Set<UUID> forcing = new HashSet<>();
+
+    public void forceTriggerAllActiveSkills(Player p, LivingEntity target) {
+        UUID uid = p.getUniqueId();
+        if (!forcing.add(uid)) return;
+        try {
+            List<ItemStack> equipped = new ArrayList<>();
+            equipped.add(p.getInventory().getItemInMainHand());
+            equipped.addAll(Arrays.asList(p.getInventory().getArmorContents()));
+            for (ItemStack item : equipped) {
+                for (var entry : getItemEnchants(item).entrySet()) {
+                    CustomEnchant ce = getEnchant(entry.getKey());
+                    if (ce == null || !ce.isActiveSkill() || isForbiddenEnchant(ce.getId()) || Expansion150.owns(ce) || ce.getActions().isEmpty()) continue;
+                    if (checkAndSetCooldown(uid, ce.getId(), ce.getCooldown())) executeActions(p, target, item, ce, entry.getValue(), 0);
+                    break;
+                }
+            }
+        } finally { forcing.remove(uid); }
     }
 }

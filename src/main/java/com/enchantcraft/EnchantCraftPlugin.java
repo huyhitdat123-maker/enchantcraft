@@ -46,12 +46,11 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
         this.combatAndToolListener = new CombatAndToolEnchantListener(this, forbiddenManager);
 
         // 3. Đăng ký Event Listeners
-        if (enchantManager instanceof Listener listener) {
-            getServer().getPluginManager().registerEvents(listener, this);
-        }
-        if (centralGuiManager instanceof Listener listener) {
-            getServer().getPluginManager().registerEvents(listener, this);
-        }
+        getServer().getPluginManager().registerEvents(enchantManager.hits, this);
+        getServer().getPluginManager().registerEvents(enchantManager.extra, this);
+        getServer().getPluginManager().registerEvents(enchantManager, this);
+        getServer().getPluginManager().registerEvents(centralGuiManager, this);
+        Bukkit.getScheduler().runTaskTimer(this, enchantManager.extra::tick, 1L, 1L);
         getServer().getPluginManager().registerEvents(forbiddenManager, this);
         getServer().getPluginManager().registerEvents(combatAndToolListener, this);
 
@@ -111,8 +110,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     public void syncMissingEnchants() {
         File file = new File(getDataFolder(), "enchants.yml");
         if (!file.exists()) return;
-        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        boolean changed = false;
+        YamlConfiguration cfg = Catalog150.read(file);
+        boolean changed = Catalog150.merge(this, cfg);
 
         // Nhóm 11 sách cũ từng đồng bộ (dùng String description đúng chuẩn enchants.yml)
         changed |= addEnchantIfMissing(cfg, "boc_pha", "Bộc Phá", "vo_song", "MACE", "INTERACT", 1.0, 10, 3, true, false,
@@ -189,10 +188,10 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
 
         if (changed) {
             try {
-                cfg.save(file);
-                getLogger().info("Da dong bo sach moi v2.0.0 vao enchants.yml!");
+                Catalog150.write(cfg, file);
+                getLogger().info("Da dong bo danh muc 150 sach vao enchants.yml!");
             } catch (IOException e) {
-                getLogger().warning("Khong the luu enchants.yml: " + e.getMessage());
+                throw new IllegalStateException("Không thể lưu enchants.yml", e);
             }
         }
     }
@@ -309,12 +308,31 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             String sub = args[0].toLowerCase(Locale.ROOT);
 
             if (sub.equals("reload")) {
-                reloadConfig();
-                syncMissingEnchants();
-                forbiddenManager.load();
-                enchantManager.loadEnchants();
-                combatAndToolListener.reloadEnchantsConfig();
+                try {
+                    syncMissingEnchants();
+                    reloadConfig();
+                    forbiddenManager.load();
+                    enchantManager.loadEnchants();
+                    combatAndToolListener.reloadEnchantsConfig();
+                    centralGuiManager.rebuildCombos();
+                } catch (RuntimeException ex) {
+                    getLogger().log(java.util.logging.Level.SEVERE, "Lỗi tải cấu hình", ex);
+                    sender.sendMessage(Component.text("Không thể reload: " + ex.getMessage(), NamedTextColor.RED));
+                    return true;
+                }
                 sender.sendMessage(Component.text("✔ Đã tải lại toàn bộ cấu hình EnchantCraft v" + getPluginMeta().getVersion() + "!", NamedTextColor.GREEN));
+                return true;
+            }
+
+            if (sub.equals("checkcombo")) {
+                sender.sendMessage(Component.text("Kiểm tra combo: " + centralGuiManager.checkCombos()));
+                if (sender instanceof Player p) {
+                    int bad = 0;
+                    for (ItemStack item : p.getInventory().getContents()) {
+                        if (item != null && !enchantManager.validEquipment(item)) bad++;
+                    }
+                    sender.sendMessage(Component.text("Trang bị trong túi vi phạm giới hạn: " + bad));
+                }
                 return true;
             }
 
@@ -399,6 +417,13 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             sender.sendMessage(Component.text("Không tìm thấy ID sách phù phép: " + enchantId, NamedTextColor.RED));
             return;
         }
+        if (forbiddenManager.isForbidden(enchantId)) {
+            if (amount != 1 || target.getInventory().firstEmpty() < 0 || !forbiddenManager.tryIssue(target, enchantId)) {
+                sender.sendMessage(Component.text("Không thể cấp Cấm Kỵ: đã có chủ, trùng sở hữu, túi đầy hoặc số lượng khác 1.", NamedTextColor.RED));
+                return;
+            }
+        }
+        level = Math.min(level, enchantManager.getEnchant(enchantId).getMaxLevel());
         for (int i = 0; i < amount; i++) {
             ItemStack book = enchantManager.createEnchantBook(enchantId, level);
             if (book != null) {
@@ -430,6 +455,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
             if (args.length == 1) {
                 List<String> suggestions = new ArrayList<>(getAllConfiguredEnchantIds());
                 suggestions.add("reload");
+                suggestions.add("give");
+                suggestions.add("checkcombo");
                 suggestions.add("resetforbidden");
                 return filterPrefix(suggestions, args[0]);
             }
@@ -466,12 +493,8 @@ public class EnchantCraftPlugin extends JavaPlugin implements TabExecutor {
     }
 
     private List<String> getAllConfiguredEnchantIds() {
-        File file = new File(getDataFolder(), "enchants.yml");
-        if (!file.exists()) return Collections.emptyList();
-        FileConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-        ConfigurationSection sec = cfg.getConfigurationSection("enchants");
-        if (sec == null) return Collections.emptyList();
-        return new ArrayList<>(sec.getKeys(false));
+        if (enchantManager == null) return Collections.emptyList();
+        return enchantManager.getAllEnchants().stream().map(com.enchantcraft.enchants.CustomEnchant::getId).toList();
     }
 
     private List<String> filterPrefix(List<String> options, String prefix) {

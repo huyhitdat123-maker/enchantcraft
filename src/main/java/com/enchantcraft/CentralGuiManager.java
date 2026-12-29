@@ -36,7 +36,7 @@ public class CentralGuiManager implements CommandExecutor, Listener {
     // Trạng thái mở khóa lấy trực tiếp Combo Đề Xuất (/setecmokhoa)
     private final Set<UUID> unlockedComboOps = new HashSet<>();
     // Danh sách combo lẻ (hàng 1) & 5 set giáp đầy đủ (hàng 2)
-    private final List<ComboEntry> comboEntries;
+    private List<ComboEntry> comboEntries;
 
     private record ComboItemSpec(Material material, String displayName, Map<String, Integer> enchants) {}
 
@@ -157,8 +157,8 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 "§8(7 sách Cấm Kỵ được bảo vệ không nổ đồ)"
         )));
 
-        inv.setItem(21, createIcon(Material.NETHERITE_CHESTPLATE, "§c§l⚔ Combo Đề Xuất §e(v2.0)", List.of(
-                "§7Gồm §f9 combo trang bị lẻ §7+ §b5 Set Giáp Đầy Đủ",
+        inv.setItem(21, createIcon(Material.NETHERITE_CHESTPLATE, "§c§l⚔ Combo Đề Xuất §e(v2.1)", List.of(
+                "§7Gồm §f16 combo trang bị lẻ §7+ §b5 Set Giáp Đầy Đủ",
                 "§7Mỗi món tối đa 6 phù phép & kèm §afull Vanilla max cấp",
                 "§7OP gõ §e/setecmokhoa §7để chuột phải lấy trực tiếp!",
                 "",
@@ -325,6 +325,27 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             }
         }
 
+        int requiredSlots = event.isShiftClick() ? entry.items().stream().mapToInt(i -> i.enchants().size()).sum() : entry.items().size();
+        long freeSlots = Arrays.stream(player.getInventory().getStorageContents()).filter(i -> i == null || i.getType().isAir()).count();
+        if (freeSlots < requiredSlots) {
+            player.sendMessage("§cCần ít nhất " + requiredSlots + " ô trống để nhận combo này.");
+            return;
+        }
+        if (fbIds.size() > 1) {
+            player.sendMessage("§cCombo chứa nhiều hơn một Cấm Kỵ.");
+            return;
+        }
+        for (ComboItemSpec spec : entry.items()) {
+            if (!plugin.getEnchantManager().validSet(spec.material(), spec.enchants())) {
+                player.sendMessage("§cCombo không hợp lệ. Hãy báo quản trị viên.");
+                return;
+            }
+        }
+        if (!fbIds.isEmpty() && !plugin.getForbiddenManager().tryIssue(player, fbIds.get(0))) {
+            player.sendMessage("§cCấm Kỵ đã được cấp hoặc bạn đã sở hữu một Cấm Kỵ.");
+            return;
+        }
+
         // Shift + Chuột phải: nhận trọn bộ sách rời
         if (event.isShiftClick()) {
             int givenBooks = 0;
@@ -421,6 +442,18 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 addVanilla(meta, "flame", 1);
                 addVanilla(meta, "infinity", 1);
                 addVanilla(meta, "unbreaking", 3);
+            }
+            case TRIDENT -> {
+                addVanilla(meta, "loyalty", 3);
+                addVanilla(meta, "impaling", 5);
+                addVanilla(meta, "unbreaking", 3);
+                addVanilla(meta, "mending", 1);
+            }
+            case FISHING_ROD -> {
+                addVanilla(meta, "luck_of_the_sea", 3);
+                addVanilla(meta, "lure", 3);
+                addVanilla(meta, "unbreaking", 3);
+                addVanilla(meta, "mending", 1);
             }
             case NETHERITE_PICKAXE -> {
                 addVanilla(meta, "efficiency", 5);
@@ -605,7 +638,65 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 ))
         )));
 
-        return list;
+        addNewCombo(list, 18, Material.NETHERITE_SWORD, "Kiếm Khách Nghênh Kiếm", "Đỡ đòn chính xác", "nghenh_kiem", "bach_ho", "long_no", "cuong_ep");
+        addNewCombo(list, 19, Material.NETHERITE_SWORD, "Trảm Ảnh Ma Kiếm", "Đánh bóng đối thủ", "tram_anh_doat_hon", "kiem_than", "hap_huyet", "long_no");
+        addNewCombo(list, 20, Material.BOW, "Tam Tinh Thần Cung", "Bố trí trận địa tên", "tam_tinh_dinh_tien", "ban_tia", "tho_sao_bang");
+        addNewCombo(list, 21, Material.MACE, "Chùy Địa Chấn", "Khống chế và giảm hồi máu", "dia_chan_hoan", "doan_mach", "diet_than", "tram_hon");
+        addNewCombo(list, 22, Material.TRIDENT, "Chiến Kỳ Hải Thần", "Hỗ trợ bang hội", "chien_ky_bat_diet", "hoi_thuong", "thuong_xuyen_pha");
+        addNewCombo(list, 23, Material.FISHING_ROD, "Cần Câu Thiên Môn", "Liên kết không gian", "luong_gioi_thien_mon");
+        addNewCombo(list, 24, Material.NETHERITE_CHESTPLATE, "Thiên Luật Thần Giáp", "Ba hồi phán quyết", "thien_luat_tam_hoi_phan_quyet", "giap_gaia", "ho_lo_duoc_su", "chuc_phuc");
+        return normalize(list);
+    }
+
+    private void addNewCombo(List<ComboEntry> list, int slot, Material mat, String name, String role, String... ids) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        for (String id : ids) {
+            CustomEnchant e = plugin.getEnchantManager().getEnchant(id);
+            if (e != null) map.put(id, e.getMaxLevel());
+        }
+        list.add(new ComboEntry(slot, mat, "§6§l" + name, role, false, List.of(new ComboItemSpec(mat, "§6§l" + name, map))));
+    }
+
+    private List<ComboEntry> normalize(List<ComboEntry> source) {
+        List<ComboEntry> result = new ArrayList<>();
+        EnchantManager em = plugin.getEnchantManager();
+        for (ComboEntry entry : source) {
+            List<ComboItemSpec> items = new ArrayList<>();
+            for (ComboItemSpec spec : entry.items()) {
+                Map<String, Integer> legal = new LinkedHashMap<>();
+                List<String> ids = new ArrayList<>(spec.enchants().keySet());
+                if (entry.slot() == 3) ids.add(0, "thai_cuc");
+                if (entry.slot() == 5) ids.add(0, "vung_tinh_lang");
+                if (spec.material() == Material.NETHERITE_LEGGINGS) ids.add("co_thanh");
+                if (spec.material() == Material.NETHERITE_HELMET) ids.add("thien_co_kha_trac");
+                if (spec.material() == Material.NETHERITE_CHESTPLATE) ids.add("ho_lo_duoc_su");
+                if (spec.material() == Material.NETHERITE_BOOTS) ids.add("vo_thanh");
+                ids.addAll(List.of("chat_luong_cao", "bao_hanh", "lien_ket", "tu_sua", "chuc_phuc", "ho_than", "giap_ao", "phan_chan", "giap_gaia", "long_no", "hap_huyet", "kho_heo_hoa", "troi_chan", "loi_dinh", "chem_lan", "cung_no", "ban_tia", "lien_kich", "chuot_chui", "dao_mach_quang"));
+                for (String id : ids) {
+                    if (legal.size() >= 6) break;
+                    CustomEnchant ce = em.getEnchant(id);
+                    if (ce == null || legal.containsKey(id)) continue;
+                    int lv = Math.min(ce.getMaxLevel(), spec.enchants().getOrDefault(id, ce.getMaxLevel()));
+                    Map<String, Integer> trial = new LinkedHashMap<>(legal);
+                    trial.put(id, lv);
+                    if (em.validSet(spec.material(), trial)) legal.put(id, lv);
+                }
+                items.add(new ComboItemSpec(spec.material(), spec.displayName(), legal));
+            }
+            result.add(new ComboEntry(entry.slot(), entry.icon(), entry.displayName(), entry.role(), entry.isArmorSet(), items));
+        }
+        return result;
+    }
+
+    public void rebuildCombos() { comboEntries = buildComboEntries(); }
+
+    public String checkCombos() {
+        int count = 0, invalid = 0;
+        for (ComboEntry e : comboEntries) for (ComboItemSpec spec : e.items()) {
+            count++;
+            if (!plugin.getEnchantManager().validSet(spec.material(), spec.enchants())) invalid++;
+        }
+        return count + " trang bị, " + invalid + " món vi phạm.";
     }
 
     private static Map<String, Integer> orderedMap(Object... kv) {
@@ -635,6 +726,8 @@ public class CentralGuiManager implements CommandExecutor, Listener {
             case NETHERITE_SWORD -> "Kiếm Netherite";
             case NETHERITE_AXE -> "Rìu Netherite";
             case BOW -> "Cung (Bow)";
+            case TRIDENT -> "Đinh ba";
+            case FISHING_ROD -> "Cần câu";
             case NETHERITE_PICKAXE -> "Cuốc Netherite";
             case NETHERITE_HELMET -> "Mũ Netherite";
             case NETHERITE_CHESTPLATE -> "Áo Netherite";
@@ -677,7 +770,14 @@ public class CentralGuiManager implements CommandExecutor, Listener {
 
             List<String> lore = new ArrayList<>();
             lore.add("§7Trang bị: §f" + ce.getTargetType().getLabel() + " §8| §7Cấp tối đa: §b" + ce.getMaxLevel());
-            lore.add("§7Mô tả: §f" + ce.getDescription());
+            lore.add("§7Loại: " + (ce.isActiveSkill() ? "§6Kỹ năng chủ động" : "§bNội tại"));
+            if (ce.getCooldown() > 0) lore.add("§7Hồi chiêu: §e" + ce.getCooldown() + " giây");
+            StringBuilder line = new StringBuilder();
+            for (String word : ce.getDescription().split(" ")) {
+                if (line.length() + word.length() > 50) { lore.add("§f" + line); line.setLength(0); }
+                line.append(word).append(' ');
+            }
+            if (!line.isEmpty()) lore.add("§f" + line);
 
             if (isForbidden) {
                 String ownerName = plugin.getForbiddenManager().getOwnerDisplayName(ce.getId());
@@ -1026,6 +1126,12 @@ public class CentralGuiManager implements CommandExecutor, Listener {
                 player.closeInventory();
             }
         }
+    }
+
+    @EventHandler
+    public void onMenuDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        String title = event.getView().getTitle();
+        if (title.equals(TITLE_MAIN) || title.equals(TITLE_COMBO) || title.equals(TITLE_REMOVE) || title.equals(TITLE_SALVAGE) || title.startsWith(TITLE_LIBRARY_PREFIX)) event.setCancelled(true);
     }
 
     private static String formatMaterialName(Material mat) {
