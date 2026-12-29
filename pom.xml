@@ -6,11 +6,11 @@
 
     <groupId>com.enchantcraft</groupId>
     <artifactId>EnchantCraft</artifactId>
-    <version>2.0.2</version>
+    <version>2.1.0</version>
     <packaging>jar</packaging>
 
     <name>EnchantCraft</name>
-    <description>Hệ thống 126 Phù Phép &amp; Tuyệt Học Cấm Kỵ cho Paper 1.21.11 (v2.0.2)</description>
+    <description>EnchantCraft 150 Phù Phép &amp; Tuyệt Học Cấm Kỵ cho Paper 1.21.11 (v2.1.0)</description>
 
     <properties>
         <java.version>21</java.version>
@@ -42,8 +42,8 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <source>${java.version}</source>
-                    <target>${java.version}</target>
+                    <release>${java.version}</release>
+                    <showWarnings>true</showWarnings>
                     <encoding>UTF-8</encoding>
                 </configuration>
             </plugin>
@@ -54,6 +54,11 @@
                 <configuration>
                     <encoding>UTF-8</encoding>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
             </plugin>
         </plugins>
     </build>
