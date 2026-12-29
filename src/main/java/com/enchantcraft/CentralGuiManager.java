@@ -36,11 +36,11 @@ public class CentralGuiManager implements CommandExecutor, Listener {
     // Trạng thái mở khóa lấy trực tiếp Combo Đề Xuất (/setecmokhoa)
     private final Set<UUID> unlockedComboOps = new HashSet<>();
     // Danh sách combo lẻ (hàng 1) & 5 set giáp đầy đủ (hàng 2)
-    private List<ComboEntry> comboEntries;
+        private List<ComboEntry> comboEntries;
 
-    private record ComboItemSpec(Material material, String displayName, Map<String, Integer> enchants) {}
+    record ComboItemSpec(Material material, String displayName, Map<String, Integer> enchants) {}
 
-    private record ComboEntry(
+    record ComboEntry(
             int slot,
             Material icon,
             String displayName,
@@ -408,7 +408,7 @@ public class CentralGuiManager implements CommandExecutor, Listener {
      * Gắn full phù phép Vanilla max cấp hợp lệ (không xung khắc, bỏ Thorns/Knockback để chuẩn PvP EC).
      * Thực hiện TRƯỚC khi ghi EC để EnchantManager không ẩn tooltip hay đè Unbreaking I giả.
      */
-    private ItemStack createVanillaMaxItem(Material mat, String displayName) {
+   ItemStack createVanillaMaxItem(Material mat, String displayName) {
         ItemStack item = new ItemStack(mat);
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return item;
