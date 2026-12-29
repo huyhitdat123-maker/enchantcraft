@@ -1,6 +1,32 @@
-# Cấu hình cơ bản EnchantCraft v2.0.2
+# Cấu hình cơ bản EnchantCraft v2.1.0
 disenchant:
   # Chi phí cấp XP cho mỗi cấp độ phù phép khi gỡ từng dòng tại /ce -> Gỡ Từng Phù Phép
   xp-cost-per-level: 15
   # true = trả lại sách phù phép khi gỡ, false = xóa hẳn khỏi trang bị
   return-as-book: true
+
+# ============================================================
+# ENCHANTCRAFT 2.1.0 - 150 SÁCH PHÙ PHÉP
+# ============================================================
+
+expansion:
+  # Mặc định khóa cầu và cổng tại các thế giới chưa được kiểm tra.
+  # Server thử nghiệm có thể đổi thành: [world, world_nether, world_the_end]
+  allowed-worlds: []
+  max-temporary-blocks: 360
+  max-active-portals: 30
+  quack-sound: 'entity.chicken.ambient'
+
+# Giới hạn tổng sát thương kỹ năng trên từng người chơi.
+# 0.30 = tối đa 30% lượng máu tối đa mỗi lần dùng.
+pvp:
+  tu-long: 0.30
+  doan-lang: 0.30
+  tung-hoanh: 0.35
+  tieu-thien: 0.45
+  boc-pha: 0.40
+  sau-nong: 0.30
+  sat-thu: 0.45
+  atomic-dance: 0.50
+  hut-mau: 0.15
+  bach-ho: 0.20

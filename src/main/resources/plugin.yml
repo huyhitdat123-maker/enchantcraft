@@ -1,8 +1,8 @@
 name: EnchantCraft
-version: '2.0.2'
+version: '2.1.0'
 main: com.enchantcraft.EnchantCraftPlugin
 api-version: '1.21'
-description: Hệ thống 126 Phù Phép & Tuyệt Học Cấm Kỵ cho Paper 1.21.11
+description: Hệ thống 150 Phù Phép & Tuyệt Học Cấm Kỵ cho Paper 1.21.11
 
 commands:
   ce:

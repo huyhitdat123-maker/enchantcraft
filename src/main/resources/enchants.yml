@@ -1,5 +1,5 @@
 # ==============================================================================
-# CẤU HÌNH QUAY SÁCH & PHÂN RÃ SÁCH (/ce -> QUAY SÁCH PHÙ PHÉP) — v2.0.0
+# CẤU HÌNH QUAY SÁCH & PHÂN RÃ SÁCH (/ce -> QUAY SÁCH PHÙ PHÉP) — v2.1.0
 # ==============================================================================
 random_tiers:
   bi_an:
@@ -12,7 +12,7 @@ random_tiers:
       - "EMERALD:2"
     broadcast: false
     lore:
-      - "&7Quay hên xui nhận 1 trong 119 cuốn từ mọi bậc:"
+      - "&7Quay ngẫu nhiên 1 trong 143 cuốn, không gồm Cấm Kỵ:"
       - "&f• Thường: 50% &7| &bHiếm: 28% &7| &dSử Thi: 14%"
       - "&6• Huyền Thoại: 5% &7| &cTruyền Thuyết: 2%"
       - "&4• Vô Song: 0.8% &7| &5Thượng Cổ: 0.2%"
@@ -35,7 +35,7 @@ random_tiers:
       - "EMERALD:2"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &fThường &7(28 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &fThường &7(32 cuốn):"
       - "&8Phân rã hoàn lại: &a+5 Cấp XP &7+ &22 Ngọc Lục Bảo"
     pool:
       - "mat_than"
@@ -66,6 +66,10 @@ random_tiers:
       - "thoi_rua"
       - "lac_duong"
       - "tu_thieu"
+      - "dep_co_coi"
+      - "non_hung_mua"
+      - "thuoc_tho_xay"
+      - "can_cau_tu_ai"
 
   hiem:
     display_name: "&b&lGói Sách: Hiếm"
@@ -77,7 +81,7 @@ random_tiers:
       - "DIAMOND:2"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &bHiếm &7(19 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &bHiếm &7(23 cuốn):"
       - "&8Phân rã hoàn lại: &a+15 Cấp XP &7+ &b2 Kim Cương"
     pool:
       - "loi_dinh"
@@ -99,6 +103,10 @@ random_tiers:
       - "buoc_nhay"
       - "bao_hanh"
       - "chiet_xuat_sinh_luc"
+      - "tui_tiep_lieu"
+      - "linh_cam_dia_nguc"
+      - "truyen_mam"
+      - "day_du_vuot_vuc"
 
   su_thi:
     display_name: "&d&lGói Sách: Sử Thi"
@@ -110,7 +118,7 @@ random_tiers:
       - "ANCIENT_DEBRIS:1"
     broadcast: false
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(24 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &dSử Thi &7(28 cuốn):"
       - "&8Phân rã hoàn lại: &a+30 Cấp XP &7+ &c1 Mảnh Vỡ Cổ Đại"
     pool:
       - "dao_mach_quang"
@@ -137,6 +145,10 @@ random_tiers:
       - "tu_long"
       - "cong_huong_am_thanh"
       - "ban_co_sinh_co"
+      - "vo_thanh"
+      - "hoi_thuong"
+      - "khuc_xa"
+      - "det_loi_hu_khong"
 
   huyen_thoai:
     display_name: "&6&lGói Sách: Huyền Thoại"
@@ -148,7 +160,7 @@ random_tiers:
       - "NETHERITE_INGOT:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(14 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn bậc &6Huyền Thoại &7(18 cuốn):"
       - "&8Phân rã hoàn lại: &a+50 Cấp XP &7+ &81 Thỏi Netherite"
     pool:
       - "dao_3x3"
@@ -165,6 +177,10 @@ random_tiers:
       - "ke_mang_guong"
       - "bom_no_mau"
       - "tho_sao_bang"
+      - "nghenh_kiem"
+      - "doan_mach"
+      - "dia_chan_hoan"
+      - "ho_lo_duoc_su"
 
   truyen_thuyet:
     display_name: "&c&lGói Sách: Truyền Thuyết"
@@ -176,7 +192,7 @@ random_tiers:
       - "NETHERITE_INGOT:2"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 cuốn &cTruyền Thuyết & Ngũ Thánh &7(12 cuốn):"
+      - "&7Chắc chắn nhận 1 cuốn &cTruyền Thuyết & Ngũ Thánh &7(15 cuốn):"
       - "&8Phân rã hoàn lại: &a+80 Cấp XP &7+ &82 Thỏi Netherite"
     pool:
       - "thanh_long"
@@ -191,6 +207,9 @@ random_tiers:
       - "ki_sinh"
       - "lang_hon"
       - "dao_lon_trong_luc"
+      - "chien_ky_bat_diet"
+      - "thien_dien"
+      - "co_thanh"
 
   vo_song:
     display_name: "&4&lGói Sách: Vô Song"
@@ -202,7 +221,7 @@ random_tiers:
       - "NETHER_STAR:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(14 cuốn):"
+      - "&7Chắc chắn nhận 1 thần binh &4Vô Song &7(17 cuốn):"
       - "&8Phân rã hoàn lại: &a+120 Cấp XP &7+ &f1 Sao Nether"
     pool:
       - "kiem_than"
@@ -219,6 +238,9 @@ random_tiers:
       - "hoa_da_trung_phat"
       - "vung_tinh_lang"
       - "ke_ve_chieu_thuc"
+      - "tam_tinh_dinh_tien"
+      - "tram_anh_doat_hon"
+      - "thien_co_kha_trac"
 
   thuong_co:
     display_name: "&5&lGói Sách: Thượng Cổ"
@@ -231,7 +253,7 @@ random_tiers:
       - "NETHERITE_BLOCK:1"
     broadcast: true
     lore:
-      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(8 cuốn):"
+      - "&7Chắc chắn nhận quyền năng &5Thượng Cổ &7(10 cuốn):"
       - "&8Phân rã hoàn lại: &a+200 Cấp XP &7+ &f2 Sao Nether &7+ &81 Khối Netherite"
     pool:
       - "tu_thanh"
@@ -242,6 +264,8 @@ random_tiers:
       - "sa_hoang"
       - "nghich_ly_thoi_gian"
       - "can_can_trong_tai"
+      - "luong_gioi_thien_mon"
+      - "thien_luat_tam_hoi_phan_quyet"
 
   cam_ky:
     display_name: "&4&lKho Tàng Tuyệt Học Cấm Kỵ"
@@ -266,7 +290,7 @@ random_tiers:
       - "kiem_chi_cuc_tieu_thien"
 
 # ==============================================================================
-# DANH SÁCH 126 PHÙ PHÉP (119 PHÙ PHÉP + 7 CẤM KỴ) — v2.0.0
+# DANH SÁCH 150 PHÙ PHÉP (143 PHÙ PHÉP + 7 CẤM KỴ) — v2.1.0
 # ==============================================================================
 enchants:
   # -------------------- 0. 7 TUYỆT HỌC CẤM KỴ (ĐỘC BẢN) --------------------
@@ -1751,3 +1775,278 @@ enchants:
     active_skill: true
     actions:
       - "ARBITER_SCALE"
+
+  # ============================================================
+  # ENCHANTCRAFT 2.1.0 - BỔ SUNG 24 PHÙ PHÉP
+  # ============================================================
+
+  # 127-130: THƯỜNG
+  dep_co_coi:
+    display_name: 'Dép Có Còi'
+    target: BOOTS
+    description: 'Lời nguyền: Cúi người đi đủ 4 block phát tiếng kêu trong bán kính 10 block.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_SQUEAKY_STEPS]
+
+  non_hung_mua:
+    display_name: 'Nón Hứng Mưa'
+    target: HELMET
+    description: 'Đứng trực tiếp dưới mưa 15 giây chuyển 1 chai rỗng thành chai nước.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 15
+    max_level: 1
+    active_skill: false
+    actions: [EC150_RAIN_BOTTLE]
+
+  thuoc_tho_xay:
+    display_name: 'Thước Thợ Xây'
+    target: PICKAXE
+    description: 'Giữ Shift nhìn block để đo khoảng cách ngang, độ cao và khoảng cách thực.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_BUILDER_RULER]
+
+  can_cau_tu_ai:
+    display_name: 'Cần Câu Tự Ái'
+    target: FISHING_ROD
+    description: 'Lời nguyền: 25% khóa cần câu 3 giây khi thu cần trước lúc cá cắn.'
+    trigger: INTERACT
+    chance: 0.25
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_MOODY_ROD]
+
+  # 131-134: HIẾM
+  tui_tiep_lieu:
+    display_name: 'Túi Tiếp Liệu'
+    target: LEGGINGS
+    description: 'Tự chuyển chồng block giống hệt từ túi vào hotbar sau khi đặt hết.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_AUTO_REFILL]
+
+  linh_cam_dia_nguc:
+    display_name: 'Linh Cảm Địa Ngục'
+    target: PICKAXE
+    description: 'Ngăn phá block gần dung nham. Giữ Shift để bỏ qua cảnh báo.'
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_LAVA_WARNING]
+
+  truyen_mam:
+    display_name: 'Truyền Mầm'
+    target: HOE
+    description: 'Thu hoạch cây trưởng thành có 15/25/35% giúp cây non gần đó phát triển thêm 1 giai đoạn.'
+    trigger: MINE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions: [EC150_CROP_GROWTH]
+
+  day_du_vuot_vuc:
+    display_name: 'Dây Đu Vượt Vực'
+    target: FISHING_ROD
+    description: '[Kỹ năng] Móc phao vào khối đặc, giữ Shift để đu, thả Shift để phóng đi.'
+    trigger: SNEAK
+    chance: 1.0
+    cooldown: 8
+    max_level: 3
+    active_skill: true
+    actions: [EC150_GRAPPLE]
+
+  # 135-138: SỬ THI
+  vo_thanh:
+    display_name: 'Vô Thanh'
+    target: BOOTS
+    description: 'Loại bỏ rung động Sculk từ bước chân trên mặt đất.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 1
+    active_skill: false
+    actions: [EC150_SILENT_STEPS]
+
+  hoi_thuong:
+    display_name: 'Hồi Thương'
+    target: TRIDENT
+    description: 'Đinh ba Trung Thành khi quay về đánh 1/2/3 mục tiêu khác, PvP tối đa 1 tim mỗi mục tiêu.'
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions: [EC150_LOYALTY_RETURN]
+
+  khuc_xa:
+    display_name: 'Khúc Xạ'
+    target: BOW
+    description: '[Kỹ năng] Shift + Bắn cung để tên bật nảy khỏi tường 1/1/2 lần, mất 35/15/15% sát thương mỗi lần.'
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 8
+    max_level: 3
+    active_skill: true
+    actions: [EC150_RICOCHET]
+
+  det_loi_hu_khong:
+    display_name: 'Dệt Lối Hư Không'
+    target: PICKAXE_SHOVEL
+    description: '[Kỹ năng] Shift + Chuột phải tạo cầu ánh sáng tạm dài 5/7/9 block, rộng 2 block, tồn tại tối đa 6 giây.'
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 18
+    max_level: 3
+    active_skill: true
+    actions: [EC150_LIGHT_BRIDGE]
+
+  # 139-142: HUYỀN THOẠI
+  nghenh_kiem:
+    display_name: 'Nghênh Kiếm'
+    target: SWORD
+    description: '[Kỹ năng] Chuột phải đỡ đòn phía trước trong 0.20/0.28/0.35s. Thành công hồi 3s, hụt hồi 12s.'
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 12
+    max_level: 3
+    active_skill: true
+    actions: [EC150_PARRY]
+
+  doan_mach:
+    display_name: 'Đoạn Mạch'
+    target: AXE_MACE
+    description: 'Đòn đầy lực giảm 25/40/50% hồi máu trong 3/4/5s. PvP ngăn tối đa 3 tim.'
+    trigger: ATTACK
+    chance: 1.0
+    cooldown: 16
+    max_level: 3
+    active_skill: false
+    actions: [EC150_HEAL_CUT]
+
+  dia_chan_hoan:
+    display_name: 'Địa Chấn Hoàn'
+    target: MACE
+    description: '[Kỹ năng] Chuột phải khi đứng trên đất tạo vòng địa chấn lan tối đa 10 block. Nhảy qua để né, PvP tối đa 2.5 tim.'
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 14
+    max_level: 3
+    active_skill: true
+    actions: [EC150_QUAKE_RING]
+
+  ho_lo_duoc_su:
+    display_name: 'Hồ Lô Dược Sư'
+    target: CHESTPLATE
+    description: 'Chuyển lượng hồi dư từ thuốc hồi máu cho đồng đội thấp máu nhất trong 4/5/6 block.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 8
+    max_level: 3
+    active_skill: false
+    actions: [EC150_OVERHEAL_SHARE]
+
+  # 143-145: TRUYỀN THUYẾT
+  chien_ky_bat_diet:
+    display_name: 'Chiến Kỳ Bất Diệt'
+    target: TRIDENT
+    description: '[Kỹ năng] Shift + Phóng đinh ba cắm chiến kỳ 8s, tăng tốc hồi chiêu đồng đội 20/35/50%.'
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 35
+    max_level: 3
+    active_skill: true
+    actions: [EC150_WAR_BANNER]
+
+  thien_dien:
+    display_name: 'Thiên Diện'
+    target: HELMET
+    description: '[Kỹ năng] Tay không, nhìn xuống, Shift + Chuột phải ngụy trang thành block dưới chân trong 6/9/12s.'
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 25
+    max_level: 3
+    active_skill: true
+    actions: [EC150_BLOCK_DISGUISE]
+
+  co_thanh:
+    display_name: 'Cô Thành'
+    target: LEGGINGS
+    description: 'Giảm 20/30/40% đòn đầu của kẻ thứ hai trở đi trong 4s. Hồi riêng 12s mỗi người.'
+    trigger: DEFEND
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions: [EC150_OUTNUMBERED]
+
+  # 146-148: VÔ SONG
+  tam_tinh_dinh_tien:
+    display_name: 'Tam Tinh Đình Tiễn'
+    target: BOW
+    description: '[Kỹ năng] Giữ Shift để treo 1/2/3 tên trong 8s, thả Shift phóng đồng loạt. PvP tối đa 3 tim mỗi mục tiêu.'
+    trigger: SHOOT
+    chance: 1.0
+    cooldown: 24
+    max_level: 3
+    active_skill: true
+    actions: [EC150_SUSPENDED_ARROWS]
+
+  tram_anh_doat_hon:
+    display_name: 'Trảm Ảnh Đoạt Hồn'
+    target: SWORD
+    description: '[Kỹ năng] Shift + Chuột phải tách bóng địch. Đánh bóng truyền 30/40/50% sát thương, trần PvP 3 tim.'
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 28
+    max_level: 3
+    active_skill: true
+    actions: [EC150_SHADOW_STRIKE]
+
+  thien_co_kha_trac:
+    display_name: 'Thiên Cơ Khả Trắc'
+    target: HELMET
+    description: 'Quan sát hồi chiêu 1/2/3 kỹ năng địch đã sử dụng trong 10/16/24 block. Không nhìn xuyên tường.'
+    trigger: PASSIVE
+    chance: 1.0
+    cooldown: 0
+    max_level: 3
+    active_skill: false
+    actions: [EC150_COOLDOWN_VISION]
+
+  # 149-150: THƯỢNG CỔ
+  luong_gioi_thien_mon:
+    display_name: 'Lưỡng Giới Thiên Môn'
+    target: FISHING_ROD
+    description: '[Kỹ năng] Thả phao vào 2 vị trí cách nhau tối đa 32 block, mở cổng không gian trong 10 giây.'
+    trigger: INTERACT
+    chance: 1.0
+    cooldown: 45
+    max_level: 1
+    active_skill: true
+    actions: [EC150_LINKED_PORTALS]
+
+  thien_luat_tam_hoi_phan_quyet:
+    display_name: 'Thiên Luật: Tam Hồi Phán Quyết'
+    target: CHESTPLATE
+    description: '[Kỹ năng] Tay không, Shift + Chuột phải triệu hồi chuông bán kính 12 block. Giây 3/6/9 phạt người chủ động di chuyển, kể cả bản thân.'
+    trigger: SNEAK_INTERACT
+    chance: 1.0
+    cooldown: 60
+    max_level: 1
+    active_skill: true
+    actions: [EC150_DIVINE_BELLS]
