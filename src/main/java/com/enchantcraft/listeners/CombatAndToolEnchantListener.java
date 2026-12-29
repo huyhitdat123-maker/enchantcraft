@@ -45,6 +45,12 @@ import java.util.concurrent.ThreadLocalRandom;
 public class CombatAndToolEnchantListener implements Listener {
 
     private final JavaPlugin plugin;
+    private final com.enchantcraft.EnchantManager em;
+    private final Map<UUID, com.enchantcraft.SkillDamage.Cast> slamCasts = new HashMap<>();
+
+    private com.enchantcraft.SkillDamage.Cast cast(Player player, String key, double fallback) {
+        return em.hits.percent(player, plugin.getConfig().getDouble("pvp." + key, fallback));
+    }
     private final ForbiddenManager forbiddenManager;
     private final NamespacedKey customEnchantsKey;
     private final NamespacedKey satThuArrowKey;
@@ -100,10 +106,18 @@ public class CombatAndToolEnchantListener implements Listener {
 
     public CombatAndToolEnchantListener(JavaPlugin plugin, ForbiddenManager forbiddenManager) {
         this.plugin = plugin;
+        this.em = ((EnchantCraftPlugin) plugin).getEnchantManager();
         this.forbiddenManager = forbiddenManager;
         this.customEnchantsKey = new NamespacedKey(plugin, "ec_item_enchants");
         this.satThuArrowKey = new NamespacedKey(plugin, "sat_thu_true_damage");
         reloadEnchantsConfig();
+        em.registerClock("tu_long", tuLongCooldown);
+        em.registerClock("doan_lang", doanLangCooldown);
+        em.registerClock("tung_hoanh", tungHoanhCooldown);
+        em.registerClock("kiem_chi_cuc_tieu_thien", tieuThienCooldown);
+        em.registerClock("boc_pha", bocPhaCooldown);
+        em.registerClock("sau_nong", sauNongCooldown);
+        em.registerClock("hut_mau", hutMauDashCooldown);
         startTasks();
     }
 
@@ -126,17 +140,7 @@ public class CombatAndToolEnchantListener implements Listener {
         if (target instanceof Player tp && (tp.getGameMode() == GameMode.CREATIVE || tp.getGameMode() == GameMode.SPECTATOR)) {
             return;
         }
-        double nextHp = target.getHealth() - trueDmg;
-        if (nextHp <= 0.0) {
-            if (attacker != null) {
-                target.setHealth(Math.min(target.getHealth(), 0.5));
-                target.damage(9999.0, attacker);
-            } else {
-                target.setHealth(0.0);
-            }
-        } else {
-            target.setHealth(nextHp);
-        }
+        if (attacker != null) cast(attacker, "sat-thu", 0.45).hit(target, trueDmg);
     }
 
     private void startTasks() {
@@ -154,10 +158,10 @@ public class CombatAndToolEnchantListener implements Listener {
                         if (level > 0 && p.isHandRaised() && main.getType() == Material.BOW) {
                             long heldMs = now - satThuChargeStart.get(uuid);
                             double ratio = Math.min(1.0, heldMs / 3500.0);
-                            double trueDmg = Math.round(ratio * 2048.0);
+                            double trueDmg = Math.round(ratio * 100.0);
                             int bars = (int) Math.round(ratio * 20);
                             String barStr = "█".repeat(bars) + "░".repeat(20 - bars);
-                            p.sendActionBar(Component.text("☠ Sát Thủ [" + barStr + "] Sát thương chuẩn: " + (int) trueDmg + "/2048", NamedTextColor.DARK_RED));
+                            p.sendActionBar(Component.text("☠ Sát Thủ [" + barStr + "] Tụ lực: " + (int) trueDmg + "%", NamedTextColor.DARK_RED));
                         } else if (!p.isHandRaised()) {
                             satThuChargeStart.remove(uuid);
                         }
@@ -186,7 +190,7 @@ public class CombatAndToolEnchantListener implements Listener {
                         }
 
                         if (p.getVelocity().getY() < 0.05) {
-                            if (locked != null && p.getLocation().distanceSquared(locked.getLocation()) <= 10.5) {
+                            if (locked != null && p.getWorld().equals(locked.getWorld()) && p.getLocation().distanceSquared(locked.getLocation()) <= 10.5) {
                                 triggerBocPhaImpact(p, locked, level);
                             } else if (((Entity) p).isOnGround() && p.getFallDistance() > 2.5f) {
                                 triggerBocPhaImpact(p, locked, level);
@@ -267,12 +271,12 @@ public class CombatAndToolEnchantListener implements Listener {
                     long doanLangCd = doanLangCooldown.getOrDefault(uuid, 0L);
 
                     if (tuLongLv > 0 && now >= tuLongCd) {
-                        tuLongCooldown.put(uuid, now + 6_000L);
+                        em.startCooldown(uuid, "tu_long", 6);
                         castTuLong(player, tuLongLv);
                         return;
                     }
                     if (doanLangLv > 0 && now >= doanLangCd) {
-                        doanLangCooldown.put(uuid, now + 8_000L);
+                        em.startCooldown(uuid, "doan_lang", 8);
                         castDoanLang(player, doanLangLv);
                         return;
                     }
@@ -297,12 +301,12 @@ public class CombatAndToolEnchantListener implements Listener {
                     long tungHoanhCd = tungHoanhCooldown.getOrDefault(uuid, 0L);
 
                     if (tieuThienLv > 0 && now >= tieuThienCd) {
-                        tieuThienCooldown.put(uuid, now + 35_000L);
+                        em.startCooldown(uuid, "kiem_chi_cuc_tieu_thien", 35);
                         castTieuThien(player);
                         return;
                     }
                     if (tungHoanhLv > 0 && now >= tungHoanhCd) {
-                        tungHoanhCooldown.put(uuid, now + 12_000L);
+                        em.startCooldown(uuid, "tung_hoanh", 12);
                         castTungHoanh(player, tungHoanhLv);
                         return;
                     }
@@ -336,7 +340,8 @@ public class CombatAndToolEnchantListener implements Listener {
                     return;
                 }
 
-                bocPhaCooldown.put(uuid, now + 10_000L);
+                em.startCooldown(uuid, "boc_pha", 10);
+                slamCasts.put(uuid, cast(player, "boc-pha", .40));
                 bocPhaChainCount.put(uuid, 1);
                 launchBocPhaJump(player, bocPhaLv);
                 return;
@@ -346,7 +351,7 @@ public class CombatAndToolEnchantListener implements Listener {
         // C. SÁT THỦ (CUNG)
         if (item.getType() == Material.BOW) {
             int satThuLv = getValidLevel(player, item, "sat_thu");
-            if (satThuLv > 0) {
+            if (satThuLv > 0 && !isPlayerSilenced(player)) {
                 satThuChargeStart.put(player.getUniqueId(), System.currentTimeMillis());
             }
         }
@@ -364,7 +369,7 @@ public class CombatAndToolEnchantListener implements Listener {
                         return;
                     }
                     event.setCancelled(true);
-                    sauNongCooldown.put(uuid, now + 22_000L);
+                    em.startCooldown(uuid, "sau_nong", 22);
                     triggerSauNongBarrage(player, sauNongLv);
                     return;
                 }
@@ -383,7 +388,7 @@ public class CombatAndToolEnchantListener implements Listener {
                         player.sendActionBar(Component.text("✖ Bạn đang bị Câm Lặng — không thể dùng kỹ năng!", NamedTextColor.DARK_GRAY));
                         return;
                     }
-                    hutMauDashCooldown.put(uuid, now + 10_000L);
+                    em.startCooldown(uuid, "hut_mau", 10);
                     triggerHutMauDash(player, hutMauLv);
                 }
             }
@@ -396,6 +401,7 @@ public class CombatAndToolEnchantListener implements Listener {
 
     // 1. SÁCH: TÙ LONG (Gồng tụ 6 thủy kiếm -> Hất kiếm mở xoáy thủy mặc -> Giật ngược gọi Hắc Long)
     private void castTuLong(Player player, int level) {
+        var skillCast = cast(player, "tu-long", .30);
         player.sendActionBar(Component.text("🐉 TÙ LONG — Hắc Long Xuất Uyên!", NamedTextColor.AQUA, TextDecoration.BOLD));
         World world = player.getWorld();
         Location origin = player.getLocation();
@@ -492,7 +498,7 @@ public class CombatAndToolEnchantListener implements Listener {
                                 for (Entity ent : world.getNearbyEntities(cur, 2.2, 2.2, 2.2)) {
                                     if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
                                         if (piercedTargets.add(target.getUniqueId())) {
-                                            target.damage(pierceDamage, player);
+                                            skillCast.hit(target, pierceDamage);
                                         }
                                         Vector drag = targetCenter.toVector().subtract(target.getLocation().toVector());
                                         if (drag.lengthSquared() > 0.05) {
@@ -565,7 +571,7 @@ public class CombatAndToolEnchantListener implements Listener {
                                     if (pull.lengthSquared() > 0.05) {
                                         target.setVelocity(pull.normalize().multiply(0.85).setY(0.45));
                                     }
-                                    target.damage(vortexDamage, player);
+                                    skillCast.hit(target, vortexDamage);
                                 }
                             }
                         } finally {
@@ -581,6 +587,7 @@ public class CombatAndToolEnchantListener implements Listener {
 
     // 2. SÁCH: ĐOẠN LÃNG (Tụ thế Bạt Kiếm -> Thuấn Di Xuyên Tâm -> Treo Không Tra Kiếm nổ Tứ Tinh ✦)
     private void castDoanLang(Player player, int level) {
+        var skillCast = cast(player, "doan-lang", .30);
         player.sendActionBar(Component.text("🖤 ĐOẠN LÃNG — Bạt Kiếm Thuấn Trảm!", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
         World world = player.getWorld();
 
@@ -665,9 +672,9 @@ public class CombatAndToolEnchantListener implements Listener {
                                 for (Entity ent : world.getNearbyEntities(stepLoc, 2.8, 2.5, 2.8)) {
                                     if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
                                         if (hitAlongLine.add(target.getUniqueId())) {
-                                            applyTrueDamageWithCredit(player, target, waveTrueDmg);
+                                            skillCast.hit(target, waveTrueDmg);
                                             if (!target.isDead()) {
-                                                target.damage(wavePhysDmg, player);
+                                                skillCast.hit(target, wavePhysDmg);
                                                 target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0, true, false));
                                             }
                                         }
@@ -730,9 +737,9 @@ public class CombatAndToolEnchantListener implements Listener {
                     try {
                         for (Entity ent : world.getNearbyEntities(burstLoc, 5.2, 4.5, 5.2)) {
                             if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
-                                applyTrueDamageWithCredit(player, target, crossTrueDmg);
+                                skillCast.hit(target, crossTrueDmg);
                                 if (!target.isDead()) {
-                                    target.damage(wavePhysDmg, player);
+                                    skillCast.hit(target, wavePhysDmg);
                                     target.setVelocity(dashDir.clone().multiply(0.75).setY(1.1));
                                 }
                             }
@@ -749,6 +756,7 @@ public class CombatAndToolEnchantListener implements Listener {
 
     // 3. SÁCH: TUNG HOÀNH (Cắm kiếm mở trận 8 hướng -> Nhổ kiếm bộc hỏa -> Bật lùi nổ cột dung nham)
     private void castTungHoanh(Player player, int level) {
+        var skillCast = cast(player, "tung-hoanh", .35);
         player.sendActionBar(Component.text("🔥 TUNG HOÀNH — Bát Phương Liệt Diễm!", NamedTextColor.GOLD, TextDecoration.BOLD));
         World world = player.getWorld();
         Location center = player.getLocation();
@@ -831,7 +839,7 @@ public class CombatAndToolEnchantListener implements Listener {
                     try {
                         for (Entity ent : world.getNearbyEntities(center, blastRadius, 5.0, blastRadius)) {
                             if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
-                                target.damage(blastDamage, player);
+                                skillCast.hit(target, blastDamage);
                                 target.setFireTicks(80 + level * 20);
                                 Vector kb = target.getLocation().toVector().subtract(center.toVector());
                                 if (kb.lengthSquared() > 0.01) {
@@ -852,6 +860,8 @@ public class CombatAndToolEnchantListener implements Listener {
 
     // 4. SÁCH CẤM KỴ: KIẾM CHI CỰC - TIÊU THIÊN (Cấm Kỵ - Lv 1)
     private void castTieuThien(Player player) {
+        var skillCast = cast(player, "tieu-thien", .45);
+        em.protectSkill(player.getUniqueId(), 1800);
         Bukkit.broadcast(Component.text("☀ [CẤM KỴ] " + player.getName() + " khai mở KIẾM CHI CỰC: TIÊU THIÊN!", NamedTextColor.GOLD, TextDecoration.BOLD));
         World world = player.getWorld();
 
@@ -957,9 +967,9 @@ public class CombatAndToolEnchantListener implements Listener {
                         try {
                             for (Entity ent : world.getNearbyEntities(impactLoc, 12.0, 6.0, 12.0)) {
                                 if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
-                                    applyTrueDamageWithCredit(player, target, 45.0);
+                                    skillCast.hit(target, 45.0);
                                     if (!target.isDead()) {
-                                        target.damage(30.0, player);
+                                        skillCast.hit(target, 30.0);
                                         target.setFireTicks(160);
                                         target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 3, true, true));
                                     }
@@ -1011,7 +1021,7 @@ public class CombatAndToolEnchantListener implements Listener {
                     return;
                 }
 
-                LivingEntity target = findBestBocPhaTarget(player, 25.0);
+                LivingEntity target = findBestBocPhaTarget(player, 30.0);
                 if (target != null) {
                     bocPhaTargetMap.put(uuid, target.getUniqueId());
                     Location targetLoc = target.getLocation().add(0, 0.8, 0);
@@ -1090,7 +1100,7 @@ public class CombatAndToolEnchantListener implements Listener {
             double shockwaveDmg = 7.0 + level * 3.5;
 
             if (primaryTarget != null && primaryTarget.isValid() && !primaryTarget.isDead()) {
-                primaryTarget.damage(directBonus, caster);
+                slamCasts.computeIfAbsent(uuid, k -> cast(caster, "boc-pha", .40)).hit(primaryTarget, directBonus);
                 primaryTarget.setVelocity(new Vector(0, 0.65, 0));
             }
 
@@ -1098,7 +1108,7 @@ public class CombatAndToolEnchantListener implements Listener {
                 if (!(nearby instanceof LivingEntity target)) continue;
                 if (nearby.equals(caster) || (primaryTarget != null && nearby.equals(primaryTarget))) continue;
                 if (target instanceof ArmorStand) continue;
-                target.damage(shockwaveDmg, caster);
+                slamCasts.computeIfAbsent(uuid, k -> cast(caster, "boc-pha", .40)).hit(target, shockwaveDmg);
                 Vector push = target.getLocation().toVector().subtract(impactLoc.toVector());
                 if (push.lengthSquared() > 0.001) {
                     push.normalize().multiply(0.9).setY(0.45);
@@ -1110,10 +1120,10 @@ public class CombatAndToolEnchantListener implements Listener {
         }
 
         int chains = bocPhaChainCount.getOrDefault(uuid, 1);
-        double resetChance = 0.30 + (level * 0.10);
+        double resetChance = 0.35 + (level * 0.12);
         if (primaryTarget != null && primaryTarget.isValid() && !primaryTarget.isDead() && primaryTarget.getHealth() > 0
                 && chains < 5 && ThreadLocalRandom.current().nextDouble() < resetChance) {
-            bocPhaCooldown.remove(uuid);
+            bocPhaCooldown.put(uuid, System.currentTimeMillis() + 10_000L);
             bocPhaChainCount.put(uuid, chains + 1);
             caster.sendActionBar(Component.text("⚡ BỘC PHÁ LIÊN HOÀN x" + (chains + 1) + "!", NamedTextColor.GOLD, TextDecoration.BOLD));
             new BukkitRunnable() {
@@ -1133,6 +1143,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     private void clearBocPhaState(UUID uuid) {
+        slamCasts.remove(uuid);
         bocPhaAirborne.remove(uuid);
         bocPhaExpire.remove(uuid);
         bocPhaTargetMap.remove(uuid);
@@ -1140,6 +1151,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     private void triggerSauNongBarrage(Player player, int level) {
+        var skillCast = cast(player, "sau-nong", .30);
         player.sendActionBar(Component.text("🔥 SÁU NÒNG: Khai hỏa 80 mũi tên liên thanh!", NamedTextColor.GOLD, TextDecoration.BOLD));
         new BukkitRunnable() {
             int fired = 0;
@@ -1160,6 +1172,8 @@ public class CombatAndToolEnchantListener implements Listener {
                     Arrow arrow = player.launchProjectile(Arrow.class, dir.multiply(2.8));
                     arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
                     arrow.setDamage(3.5 + level * 1.2);
+                    arrow.setPersistent(false);
+                    skillCast.track(arrow);
                     arrow.setCritical(true);
                     fired++;
                 }
@@ -1169,6 +1183,7 @@ public class CombatAndToolEnchantListener implements Listener {
     }
 
     private void triggerHutMauDash(Player player, int level) {
+        var skillCast = cast(player, "hut-mau", .15);
         Vector dash = player.getLocation().getDirection().normalize().multiply(1.65);
         dash.setY(0.35);
         player.setVelocity(dash);
@@ -1188,7 +1203,7 @@ public class CombatAndToolEnchantListener implements Listener {
                 for (Entity ent : player.getNearbyEntities(2.2, 2.0, 2.2)) {
                     if (ent instanceof LivingEntity target && !ent.equals(player) && !(target instanceof ArmorStand)) {
                         if (hitEntities.add(target.getUniqueId())) {
-                            target.damage(5.0 + level * 2.0, player);
+                            skillCast.hit(target, 5.0 + level * 2.0);
                             healPlayer(player, 2.0 + level * 1.0);
                             player.getWorld().spawnParticle(Particle.HEART, player.getLocation().add(0, 1.5, 0), 4, 0.3, 0.3, 0.3, 0);
                         }
@@ -1210,11 +1225,13 @@ public class CombatAndToolEnchantListener implements Listener {
         ItemStack bow = event.getBow();
         int satThuLv = getValidLevel(shooter, bow, "sat_thu");
         Long start = satThuChargeStart.remove(shooter.getUniqueId());
-        if (satThuLv > 0 && start != null) {
+        if (satThuLv > 0 && start != null && !isPlayerSilenced(shooter)) {
             long heldMs = System.currentTimeMillis() - start;
             double ratio = Math.min(1.0, heldMs / 3500.0);
             double trueDamage = Math.max(10.0, ratio * 2048.0);
-            arrow.getPersistentDataContainer().set(satThuArrowKey, PersistentDataType.DOUBLE, trueDamage);
+            arrow.setDamage(Math.max(2, 4 + ratio * 15));
+            arrow.setPersistent(false);
+            em.hits.percent(shooter, Math.max(.08, ratio * plugin.getConfig().getDouble("pvp.sat-thu", .45))).track(arrow);
             arrow.setCritical(true);
             shooter.getWorld().playSound(shooter.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.9f, 1.4f);
 
@@ -1236,6 +1253,7 @@ public class CombatAndToolEnchantListener implements Listener {
     // =========================================================================
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        if (em.hits.isSkill(event)) return;
         if (event.getDamager() instanceof AbstractArrow arrow && event.getEntity() instanceof LivingEntity target) {
             Double trueDmg = arrow.getPersistentDataContainer().get(satThuArrowKey, PersistentDataType.DOUBLE);
             if (trueDmg != null && trueDmg > 0) {
@@ -1304,7 +1322,7 @@ public class CombatAndToolEnchantListener implements Listener {
                     double aoeDmg = 5.0 + bachHoLv * 2.5;
                     for (Entity near : world.getNearbyEntities(loc, 4.5, 2.5, 4.5)) {
                         if (near instanceof LivingEntity target && !near.equals(attacker) && !(target instanceof ArmorStand)) {
-                            target.damage(aoeDmg, attacker);
+                            cast(attacker, "bach-ho", .20).hit(target, aoeDmg);
                             Vector kb = target.getLocation().toVector().subtract(loc.toVector());
                             if (kb.lengthSquared() > 0.001) {
                                 kb.normalize().multiply(1.1).setY(0.35);
@@ -1409,7 +1427,9 @@ public class CombatAndToolEnchantListener implements Listener {
         Material resultBlock = ORE_TO_BLOCK.get(block.getType());
         if (resultBlock == null) return;
 
-        double chance = Math.min(1.0, khoiHoaLv * 0.20);
+        if (!event.isDropItems() || !Set.of(Material.COAL_BLOCK, Material.IRON_BLOCK, Material.COPPER_BLOCK, Material.REDSTONE_BLOCK, Material.LAPIS_BLOCK).contains(resultBlock)) return;
+        if (block.getDrops(tool, player).isEmpty()) return;
+        double chance = Math.min(1.0, 0.06 + khoiHoaLv * 0.03);
         if (ThreadLocalRandom.current().nextDouble() < chance) {
             event.setDropItems(false);
             block.getWorld().dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(resultBlock, 1));
@@ -1454,7 +1474,7 @@ public class CombatAndToolEnchantListener implements Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         clearBocPhaState(uuid);
         satThuChargeStart.remove(uuid);
-        hienTeImmortalUntil.remove(uuid);
+        if (hienTeImmortalUntil.remove(uuid) != null && !event.getPlayer().isDead()) event.getPlayer().setHealth(0);
     }
 
     // =========================================================================
@@ -1464,7 +1484,7 @@ public class CombatAndToolEnchantListener implements Listener {
         if (item == null || item.getType().isAir() || !item.hasItemMeta()) return 0;
         String targetId = enchantId.toLowerCase(Locale.ROOT);
         if (forbiddenManager != null && forbiddenManager.isForbidden(targetId)) {
-            if (!forbiddenManager.canHoldForbidden(player, targetId)) {
+            if (!forbiddenManager.isCurrent(item, targetId) || !player.getUniqueId().equals(forbiddenManager.getOwner(targetId))) {
                 return 0;
             }
         }
@@ -1549,7 +1569,7 @@ public class CombatAndToolEnchantListener implements Listener {
         if (player == null || player.isDead() || player.getHealth() <= 0) return;
         AttributeInstance attr = player.getAttribute(Attribute.MAX_HEALTH);
         double maxHp = attr != null ? attr.getValue() : 20.0;
-        player.setHealth(Math.min(maxHp, player.getHealth() + amount));
+        em.heal(player, amount);
     }
 
     private boolean isMeleeWeapon(Material mat) {
