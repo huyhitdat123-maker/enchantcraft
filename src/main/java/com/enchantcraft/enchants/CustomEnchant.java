@@ -127,11 +127,11 @@ public class CustomEnchant {
         this.targetType = TargetType.fromString(targetRaw);
         this.description = description;
         this.trigger = trigger;
-        this.chance = chance;
-        this.cooldown = cooldown;
-        this.maxLevel = maxLevel;
+        this.chance = Double.isFinite(chance) ? Math.max(0, Math.min(1, chance)) : 0;
+        this.cooldown = Math.max(0, cooldown);
+        this.maxLevel = Math.max(1, Math.min(10, maxLevel));
         this.activeSkill = activeSkill;
-        this.actions = actions;
+        this.actions = actions == null ? List.of() : List.copyOf(actions);
     }
 
     public String getId() {
